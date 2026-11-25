@@ -1,0 +1,261 @@
+<!doctype html><html><head><meta charset="utf-8"><title>SIAP NPAE Panduan</title>
+<style>
+:root{--navy:#0b2a55;--blue:#1565c0;--org:#f28c28;--ink:#1d2b3a;--mut:#5b6b7d;--line:#d5dde7;--bg:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;background:#e9eef4;font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;color:var(--ink)}
+.sheet{width:1600px;background:#fff;margin:0 auto 40px;padding:44px 56px 40px;position:relative}
+.hd{display:flex;align-items:center;gap:18px;border-bottom:3px solid var(--navy);padding-bottom:16px;margin-bottom:22px}
+.logo{width:58px;height:58px;border-radius:14px;background:linear-gradient(135deg,var(--navy),var(--blue));color:#fff;font-weight:800;font-size:22px;display:grid;place-items:center;box-shadow:inset 0 -4px 0 var(--org)}
+.hd h1{margin:0;font-size:30px;color:var(--navy)}.hd .sub{color:var(--mut);font-size:16px;margin-top:3px}
+.hd .code{margin-left:auto;text-align:right;font-size:14px;color:var(--mut)}.hd .code b{display:block;font-size:22px;color:var(--org)}
+.legend{display:flex;gap:18px;font-size:14px;color:var(--mut);margin:-6px 0 16px;flex-wrap:wrap}.legend span{display:flex;align-items:center;gap:6px}
+.sw{width:18px;height:12px;border-radius:3px;display:inline-block;border:1.5px solid}
+/* swimlane */
+.lanes{position:relative;display:grid;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.lanehd{background:var(--navy);color:#fff;font-weight:700;text-align:center;padding:10px;font-size:16px;border-right:1px solid #24497c}
+.lanehd:last-child{border-right:0}
+.lanehd small{display:block;font-weight:400;opacity:.8;font-size:12px}
+.cell{border-right:1px dashed var(--line);min-height:96px;display:flex;align-items:center;justify-content:center;padding:14px 22px;position:relative}
+.cell.alt{background:#fafcfe}
+.n{position:relative;z-index:2;max-width:270px;width:100%;text-align:center;font-size:14.5px;line-height:1.35;padding:11px 14px;border-radius:8px;border:2px solid;background:#fff}
+.n b{font-size:15px}.n b.h{display:block;margin-bottom:2px}
+.n.start,.n.end{border-radius:40px;font-weight:700}
+.n.start{background:#e7f6ec;border-color:#2e9d57;color:#17663a}.n.end{background:#fdecec;border-color:#c94040;color:#8e2424}
+.n.proc{border-color:var(--blue);background:#eef5fd}
+.n.sys{border-color:#7a52c7;background:#f3eefc}
+.n.dec{border:0;background:none;width:240px;height:124px;display:grid;place-items:center;padding:0;max-width:none}
+.n.dec::before{content:"";position:absolute;inset:0;background:var(--org);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);z-index:-1}
+.n.dec::after{content:"";position:absolute;inset:3px 5px;background:#fff6ea;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);z-index:-1}
+.n.dec span{font-weight:700;font-size:14px;max-width:130px;color:#8a4a07;position:relative}
+.n.doc{border-color:#0e8a8a;background:#e8f7f7;border-radius:8px 8px 22px 8px}
+svg.wires{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:visible}
+.wl{font:600 12.5px "Segoe UI",Arial,sans-serif;fill:#8a4a07}
+.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:20px}
+.note{background:var(--bg);border-left:5px solid var(--org);border-radius:6px;padding:12px 16px;font-size:14px;line-height:1.45}
+.note b{color:var(--navy)}
+.ft{margin-top:22px;display:flex;justify-content:space-between;color:var(--mut);font-size:12.5px;border-top:1px solid var(--line);padding-top:10px}
+/* WI */
+.wi{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.wi.c2{grid-template-columns:repeat(2,1fr)}
+.sec{grid-column:1/-1;font-size:19px;font-weight:800;color:var(--navy);margin:8px 0 -4px;display:flex;align-items:center;gap:10px}
+.sec::after{content:"";flex:1;height:2px;background:var(--line)}
+.st{border:1.5px solid var(--line);border-radius:12px;padding:16px 18px 16px 70px;position:relative;background:#fff;min-height:118px}
+.st .no{position:absolute;left:16px;top:16px;width:40px;height:40px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800;display:grid;place-items:center;font-size:17px;box-shadow:0 0 0 4px #ffe3c6}
+.st h3{margin:2px 0 6px;font-size:16.5px;color:var(--navy)}
+.st p{margin:0;font-size:14px;line-height:1.5;color:#33465a}
+.btn{display:inline-block;background:var(--blue);color:#fff;border-radius:5px;padding:1px 8px;font-size:12.5px;font-weight:600;white-space:nowrap;margin:1px 0}
+.btn.o{background:var(--org)}.btn.g{background:#2e9d57}.btn.r{background:#c94040}.btn.w{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
+.tab{display:inline-block;border-bottom:3px solid var(--org);font-weight:700;color:var(--navy);font-size:13px;padding:0 3px}
+.tip{grid-column:1/-1;background:#fff8ee;border:1.5px solid #f6c48d;border-radius:10px;padding:12px 18px;font-size:14px;line-height:1.5}
+.tip b{color:#a2560b}
+.mock{border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:14px;font-size:13px}
+.cover{text-align:center;padding:60px 0 30px}
+.cover h1{font-size:54px;color:var(--navy);margin:20px 0 6px}.cover .s{font-size:22px;color:var(--mut)}
+.toc{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:1100px;margin:36px auto 0;text-align:left}
+.toc div{border:1.5px solid var(--line);border-radius:10px;padding:14px 18px;font-size:16px}.toc b{color:var(--org);margin-right:8px}
+.roles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;max-width:1300px;margin:30px auto 0;text-align:left}
+.roles div{border-top:5px solid var(--blue);background:var(--bg);border-radius:8px;padding:12px 16px;font-size:14px;line-height:1.45}
+.roles div b{display:block;font-size:16px;color:var(--navy);margin-bottom:4px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl th{background:var(--navy);color:#fff;padding:8px;text-align:left}.tbl td{border-bottom:1px solid var(--line);padding:7px 8px}
+.code-chip{display:inline-block;min-width:34px;text-align:center;font-weight:800;border-radius:5px;padding:2px 6px;color:#fff}
+</style></head><body>
+<div id="root"></div>
+<script>
+const LANES4=['Requester','Tim NPAE','Head NOP','Sistem SIAP'];
+function header(code,title,sub){return `<div class="hd"><div class="logo">SP</div><div><h1>${title}</h1><div class="sub">${sub}</div></div><div class="code"><b>${code}</b>SIAP NPAE · Service Provisioning</div></div>`}
+function footer(p){return `<div class="ft"><span>SIAP NPAE — Sistem Informasi Absensi &amp; Pekerjaan · NETWORK OPERATIONS / SERVICE PROVISIONING</span><span>${p}</span></div>`}
+const LEG=`<div class="legend"><span><i class="sw" style="background:#e7f6ec;border-color:#2e9d57"></i>Mulai</span><span><i class="sw" style="background:#eef5fd;border-color:#1565c0"></i>Aktivitas user</span><span><i class="sw" style="background:#fff6ea;border-color:#f28c28;transform:rotate(45deg) scale(.8)"></i>Keputusan</span><span><i class="sw" style="background:#f3eefc;border-color:#7a52c7"></i>Proses otomatis sistem</span><span><i class="sw" style="background:#e8f7f7;border-color:#0e8a8a"></i>Dokumen / output</span><span><i class="sw" style="background:#fdecec;border-color:#c94040"></i>Selesai</span></div>`;
+
+function flow(f){
+  const L=f.lanes, rows=Math.max(...f.nodes.map(n=>n.r))+1;
+  let h=`<div class="lanes" data-flow="${f.code}" style="grid-template-columns:repeat(${L.length},1fr)">`;
+  L.forEach(l=>h+=`<div class="lanehd">${l}</div>`);
+  for(let r=0;r<rows;r++) L.forEach((l,c)=>{const n=f.nodes.find(n=>n.r===r&&n.c===c);
+    h+=`<div class="cell${r%2?' alt':''}">${n?`<div class="n ${n.t}" id="${f.code}_${n.id}">${n.t==='dec'?`<span>${n.x}</span>`:n.x.replace(/^<b>/,'<b class="h">')}</div>`:''}</div>`});
+  h+=`<svg class="wires"></svg></div>`; return h;
+}
+function wire(f){
+  const box=document.querySelector(`[data-flow="${f.code}"]`), svg=box.querySelector('svg'), B=box.getBoundingClientRect();
+  const R=id=>{const e=document.getElementById(f.code+'_'+id); if(!e) throw id; const b=e.getBoundingClientRect();
+    const isDec=e.classList.contains('dec'); const x=b.left-B.left,y=b.top-B.top;
+    if(isDec) return {l:x,r:x+b.width,t:y,b:y+b.height,cx:x+b.width/2,cy:y+b.height/2};
+    return {l:x,r:x+b.width,t:y,b:y+b.height,cx:x+b.width/2,cy:y+b.height/2}};
+  const N=id=>f.nodes.find(n=>n.id===id);
+  let s=`<defs><marker id="ah${f.code}" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#45576b"/></marker></defs>`;
+  const laneW=B.width/f.lanes.length;
+  f.edges.forEach(([a,b,lab,mode])=>{const A=R(a),Z=R(b),na=N(a),nb=N(b);let p,lx,ly,anc=null;
+    if(mode==='back'){ // loop back along right side of lanes
+      const gx=Math.max(A.r,Z.r)+ (mode==='back'?26:0); const x=Math.min(gx, (Math.max(na.c,nb.c)+1)*laneW-10);
+      p=`M${A.r},${A.cy} H${x} V${Z.cy} H${Z.r+2}`; lx=x+4; ly=(A.cy+Z.cy)/2;
+    } else if(mode==='backL'){ const x=Math.max(Math.min(A.l,Z.l)-26, Math.min(na.c,nb.c)*laneW+10);
+      p=`M${A.l},${A.cy} H${x} V${Z.cy} H${Z.l-2}`; const room=x-Math.min(na.c,nb.c)*laneW; lx=room>110?x-6:x+6; ly=(A.cy+Z.cy)/2; anc=room>110?'end':'start';
+    } else if(na.r===nb.r){ if(nb.c>na.c){p=`M${A.r},${A.cy} H${Z.l-2}`;} else {p=`M${A.l},${A.cy} H${Z.r+2}`;} lx=(A.cx+Z.cx)/2; ly=A.cy-8;
+    } else if(na.c===nb.c){ p=`M${A.cx},${A.b} V${Z.t-2}`; lx=A.cx+10; ly=(A.b+Z.t)/2+4; anc='start';
+    } else if(mode==='side'){ // exit side, then down
+      const sx= nb.c>na.c?A.r:A.l; p=`M${sx},${A.cy} H${Z.cx} V${Z.t-2}`; lx=(sx+Z.cx)/2; ly=A.cy-8;
+    } else { const my=(A.b+Z.t)/2; p=`M${A.cx},${A.b} V${my} H${Z.cx} V${Z.t-2}`; lx=(A.cx+Z.cx)/2; ly=my-6; }
+    s+=`<path d="${p}" fill="none" stroke="#45576b" stroke-width="2" marker-end="url(#ah${f.code})"/>`;
+    if(lab) s+=`<text class="wl" x="${lx}" y="${ly}" text-anchor="${anc?anc:mode==='back'?'start':mode==='backL'?'end':'middle'}" paint-order="stroke" stroke="#fff" stroke-width="5">${lab}</text>`;
+  });
+  svg.innerHTML=s;
+}
+function notes(arr){return `<div class="notes">${arr.map(a=>`<div class="note">${a}</div>`).join('')}</div>`}
+
+/* ---------------- FLOWS ---------------- */
+const FLOWS=[
+{code:'FC-01',title:'Flowchart Penyusunan Jadwal Shift',sub:'Dari draft rotasi otomatis sampai Jadwal Final terkunci',lanes:['Tim NPAE','Head NOP','Sistem SIAP'],
+ nodes:[
+ {id:'s',r:0,c:1,t:'start',x:'Mulai periode baru'},
+ {id:'gen',r:1,c:1,t:'proc',x:'<b>Buat draft jadwal</b>Tab Jadwal Shift → pilih bulan → Generate rotasi'},
+ {id:'rot',r:1,c:2,t:'sys',x:'<b>Rotasi otomatis</b>Pola P/S/M/L sesuai PDF, cek JKS & aturan istirahat'},
+ {id:'adj',r:2,c:1,t:'proc',x:'<b>Sesuaikan manual</b>Ubah kode sel: P S M L C T SKT I OC'},
+ {id:'chk',r:2,c:2,t:'sys',x:'<b>Validasi</b>Hitung JKS per orang, tandai bentrok / kurang orang'},
+ {id:'pv',r:3,c:1,t:'proc',x:'<b>Preview & Submit</b>Cek ringkasan lalu ajukan'},
+ {id:'d',r:4,c:1,t:'dec',x:'Disetujui?'},
+ {id:'fin',r:5,c:2,t:'sys',x:'<b>Jadwal Final</b>Dikunci, notifikasi Inbox ke seluruh tim'},
+ {id:'see',r:5,c:0,t:'proc',x:'<b>Lihat jadwal final</b>Dashboard & tab Jadwal (JKS per orang)'},
+ {id:'pdf',r:6,c:2,t:'doc',x:'Export PDF / blast jadwal'},
+ {id:'e',r:6,c:0,t:'end',x:'Jadwal berlaku'},
+ ],
+ edges:[['s','gen'],['gen','rot'],['rot','chk'],['chk','adj'],['adj','pv'],['pv','d'],['d','fin','Ya','side'],['d','adj','Tidak — revisi','backL'],['fin','see'],['fin','pdf'],['see','e']],
+ notes:['<b>Kode shift:</b> P Pagi 08–17 · S Siang 12–21 · M Malam 21–08 · L Libur · C Cuti · T Training · SKT Sakit · I Izin · OC On-call','<b>JKS</b> (jam kerja shift) dihitung otomatis dan tampil di Dashboard; perubahan setelah final hanya lewat Cuti / Tukar Jadwal.','<b>Self-healing:</b> sistem memperbaiki data jadwal yang tidak lengkap/rusak secara otomatis saat dibuka.']},
+{code:'FC-02',title:'Flowchart Cuti & Pengganti',sub:'Pengajuan Cuti / Training / Sakit / Izin / Ganti Jadwal dengan 2 tahap persetujuan',lanes:['Pemohon (Tim NPAE)','Pengganti (Tim NPAE)','Head NOP','Sistem SIAP'],
+ nodes:[
+ {id:'s',r:0,c:0,t:'start',x:'Butuh cuti / tukar'},
+ {id:'aj',r:1,c:0,t:'proc',x:'<b>Ajukan</b>Tab Cuti → pilih jenis, tanggal, pengganti, alasan'},
+ {id:'nt',r:1,c:3,t:'sys',x:'<b>Notifikasi</b>Inbox pengganti'},
+ {id:'d1',r:2,c:1,t:'dec',x:'Pengganti setuju?'},
+ {id:'a1',r:2,c:3,t:'sys',x:'Tidak direspons 24 jam → <b>auto-approve</b> tahap 1'},
+ {id:'d2',r:3,c:2,t:'dec',x:'Head NOP setuju?'},
+ {id:'a2',r:3,c:3,t:'sys',x:'Tidak direspons 24 jam → <b>auto-approve</b> tahap 2'},
+ {id:'rj',r:4,c:0,t:'end',x:'Ditolak — pemohon diberi tahu'},
+ {id:'up',r:4,c:3,t:'sys',x:'<b>Update otomatis</b>Jadwal Final & JKS pemohon/pengganti'},
+ {id:'inf',r:5,c:3,t:'sys',x:'Notifikasi Inbox ke pemohon, pengganti, tim'},
+ {id:'e',r:5,c:0,t:'end',x:'Cuti berlaku'},
+ ],
+ edges:[['s','aj'],['aj','nt'],['nt','d1'],['d1','d2','Ya'],['d1','rj','Tidak','side'],['d2','up','Ya'],['d2','rj','Tidak','side'],['a1','d1','','x'],['a2','d2','','x'],['up','inf'],['inf','e']],
+ notes:['<b>Head NOP</b> dapat menyetujui langsung di tahap mana pun (tidak perlu menunggu pengganti).','<b>Batas waktu:</b> setiap tahap otomatis disetujui bila tidak ada respons dalam 24 jam.','<b>Ganti Jadwal</b> menukar kode shift kedua orang pada tanggal yang dipilih.']},
+{code:'FC-03',title:'Flowchart Absensi Web & Realisasi',sub:'Absen masuk/pulang → realisasi bulanan → tanda tangan → PDF',lanes:['Tim NPAE','Head NOP','Sistem SIAP'],
+ nodes:[
+ {id:'s',r:0,c:0,t:'start',x:'Mulai shift'},
+ {id:'in',r:1,c:0,t:'proc',x:'<b>Absen Masuk</b>Tab Absensi Web → Absen Masuk'},
+ {id:'lt',r:1,c:2,t:'sys',x:'Catat jam; telat bila &gt; 15 menit dari jam shift'},
+ {id:'out',r:2,c:0,t:'proc',x:'<b>Absen Pulang</b>di akhir shift'},
+ {id:'rz',r:3,c:0,t:'proc',x:'<b>Isi Realisasi</b>Tab Realisasi → pilih bulan'},
+ {id:'cal',r:3,c:2,t:'sys',x:'Jam dari Absensi Web, jika kosong pakai jam default shift; hitung lembur & selisih'},
+ {id:'aoh',r:4,c:0,t:'proc',x:'Lembur &gt; 0 → <b>wajib isi No. AOH</b>'},
+ {id:'d',r:5,c:0,t:'dec',x:'Preview sudah benar?'},
+ {id:'sg',r:6,c:0,t:'proc',x:'<b>OK — Tanda tangan & kirim</b>'},
+ {id:'hd',r:6,c:1,t:'proc',x:'<b>Review & tanda tangan</b>Head NOP'},
+ {id:'pdf',r:7,c:2,t:'doc',x:'Status approved → PDF Realisasi bertanda tangan'},
+ {id:'e',r:7,c:0,t:'end',x:'Realisasi selesai'},
+ ],
+ edges:[['s','in'],['in','lt'],['in','out'],['out','rz'],['rz','cal'],['cal','aoh'],['aoh','d'],['d','sg','OK'],['d','rz','NOK — edit lagi','backL'],['sg','hd'],['hd','pdf','','side'],['pdf','e']],
+ notes:['<b>Jam default shift:</b> Pagi 08:00–17:00 · Siang 12:00–21:00 · Malam 21:00–08:00.','<b>No. AOH</b> menjadi dasar lembur; isi sesuai nomor jar di menu AOH.','<b>PDF</b> memuat tanda tangan karyawan dan Head NOP; bisa diunduh kapan saja setelah approved.']},
+{code:'FC-04',title:'Flowchart Aktivitas AOH & Bukti Pekerjaan',sub:'Request AOH → PJ Aktivasi → eksekusi & bukti → Status Akhir → Dashboard AOH',lanes:LANES4,
+ nodes:[
+ {id:'s',r:0,c:0,t:'start',x:'Ada kebutuhan aktivasi'},
+ {id:'in',r:1,c:0,t:'proc',x:'<b>Input AOH</b>No. jar, pelanggan, pemohon, jenis, tanggal'},
+ {id:'nt',r:1,c:3,t:'sys',x:'Status <b>OPEN</b>, tampil di Dashboard AOH & notifikasi tim NPAE'},
+ {id:'ed',r:2,c:0,t:'proc',x:'Boleh <b>ubah</b> selama belum ada PJ, <b>hapus</b> selama OPEN'},
+ {id:'pj',r:2,c:1,t:'proc',x:'<b>Ambil sebagai PJ</b> atau <b>Pilih PJ</b>'},
+ {id:'hn',r:2,c:2,t:'proc',x:'Head NOP dapat menunjuk / mengganti PJ'},
+ {id:'ex',r:3,c:1,t:'proc',x:'<b>Eksekusi aktivasi</b> sesuai jadwal'},
+ {id:'bk',r:4,c:1,t:'proc',x:'<b>Upload bukti</b>Foto / PDF maks. 10 MB'},
+ {id:'st',r:5,c:1,t:'dec',x:'Status Akhir?'},
+ {id:'rs',r:5,c:3,t:'sys',x:'<b>RESCHEDULE</b> → AOH baru otomatis dengan tanggal baru'},
+ {id:'dn',r:6,c:1,t:'proc',x:'<b>DONE</b> / NOT DONE / CANCEL + catatan'},
+ {id:'db',r:6,c:3,t:'sys',x:'<b>Dashboard AOH update</b> + notifikasi requester'},
+ {id:'lv',r:7,c:0,t:'proc',x:'<b>Lihat status & bukti</b> di AOH (Requester) / Dashboard'},
+ {id:'ro',r:7,c:2,t:'proc',x:'Head NOP dapat <b>Buka ulang</b> bila perlu'},
+ {id:'e',r:8,c:0,t:'end',x:'AOH selesai'},
+ ],
+ edges:[['s','in'],['in','nt'],['in','ed'],['nt','pj'],['pj','ex'],['hn','pj'],['ex','bk'],['bk','st'],['st','rs','Reschedule','side'],['st','dn','Lainnya'],['dn','db'],['rs','db'],['db','lv'],['lv','e']],
+ notes:['<b>Dashboard AOH</b> bisa dilihat semua orang tanpa login (tab Dashboard AOH di halaman masuk).','<b>Bukti</b> hanya diunggah tim NPAE; pengunggah atau Head NOP yang dapat menghapus.','<b>Requester hapus AOH</b> saat OPEN → PJ (jika ada) mendapat notifikasi.']},
+];
+
+/* ---------------- WIs ---------------- */
+const st=(n,h,p)=>`<div class="st"><div class="no">${n}</div><h3>${h}</h3><p>${p}</p></div>`;
+const WIS=[
+{code:'WI-01',title:'WI Masuk Aplikasi & Navigasi',sub:'Berlaku untuk semua pengguna',body:`<div class="wi">
+<div class="sec">A. Halaman masuk — 3 tab</div>
+${st(1,'Buka SIAP NPAE','Buka link aplikasi. Latar halaman mengikuti cuaca Jakarta saat ini (diperbarui tiap jam).')}
+${st(2,'Pilih tab sesuai peran','<span class="tab">Tim NPAE</span> untuk engineer & Head NOP · <span class="tab">AOH (Requester)</span> untuk peminta aktivasi · <span class="tab">Dashboard AOH</span> hanya informasi.')}
+${st(3,'Tim NPAE: pilih nama','Pilih nama Anda di daftar lalu klik <span class="btn">Masuk</span>. Tidak perlu PIN.')}
+${st(4,'Requester: langsung masuk','Di tab AOH (Requester) klik <span class="btn">Masuk</span>, tanpa memilih nama. Anda langsung melihat form & daftar AOH.')}
+${st(5,'Dashboard AOH','Lihat ringkasan AOH (OPEN, proses, DONE, dll.), filter <span class="btn w">Minggu ini</span> <span class="btn w">Bulan ini</span> <span class="btn w">Semua</span> dan cari no. jar / pelanggan.')}
+${st(6,'Keluar','Klik <span class="btn r">Keluar</span> di kanan atas setelah selesai, terutama di komputer bersama.')}
+<div class="sec">B. Menu setelah masuk (Tim NPAE)</div>
+${st('⌂','Dashboard','Shift hari ini, JKS per orang, ringkasan cuti & notifikasi.')}
+${st('▦','Jadwal Shift','Jadwal bulanan P/S/M/L/C/T/SKT/I/OC; Head NOP menyusun & menyetujui.')}
+${st('✎','Cuti & Pengganti','Ajukan cuti/izin/sakit/training/ganti jadwal dan setujui permintaan pengganti.')}
+${st('⏱','Absensi Web','Absen masuk & pulang setiap shift.')}
+${st('₪','Realisasi','Rekap jam kerja & lembur bulanan, tanda tangan, export PDF.')}
+${st('⚑','AOH & Dashboard AOH','Ambil PJ, update status, upload bukti pekerjaan.')}
+${st('✉','Inbox','Semua notifikasi persetujuan dan perubahan.')}
+${st('☰','Data Karyawan','Nama, inisial, jabatan (dikelola Head NOP).')}
+<div class="tip"><b>Tips:</b> tekan <b>Esc</b> atau klik di luar kotak untuk menutup jendela pop-up. Bila data terlihat kosong pada Dashboard AOH, pilih filter <b>Semua</b>.</div>
+</div>`},
+{code:'WI-02',title:'WI Requester AOH',sub:'Input, ubah, hapus, dan pantau aktivitas AOH',body:`<div class="wi">
+<div class="sec">A. Input AOH baru</div>
+${st(1,'Masuk sebagai Requester','Halaman masuk → tab <span class="tab">AOH (Requester)</span> → <span class="btn">Masuk</span>.')}
+${st(2,'Isi form AOH','Isi <b>No. Jar</b>, <b>Pelanggan</b>, <b>Pemohon</b>, <b>Jenis aktivitas</b> (mis. AKTIVASI) dan <b>Tanggal</b> pelaksanaan.')}
+${st(3,'Simpan','Klik <span class="btn g">Simpan</span>. Status menjadi <b>OPEN</b> dan tim NPAE langsung menerima notifikasi.')}
+<div class="sec">B. Ubah / hapus</div>
+${st(4,'Ubah data','Klik <span class="btn w">Ubah</span> pada baris AOH. Hanya bisa selama <b>belum ada PJ</b>.')}
+${st(5,'Hapus AOH','Klik <span class="btn r">Hapus</span> lalu konfirmasi. Hanya bisa selama status <b>OPEN</b>; PJ yang sudah ditunjuk akan diberi tahu.')}
+${st(6,'Butuh perubahan setelah ada PJ?','Hubungi PJ / tim NPAE agar status diperbarui atau di-reschedule.')}
+<div class="sec">C. Pantau hasil</div>
+${st(7,'Cek status','Kolom status: OPEN → PJ ditetapkan → DONE / RESCHEDULE / NOT DONE / CANCEL, lengkap dengan catatan.')}
+${st(8,'Lihat bukti pekerjaan','Klik <span class="btn">Lihat bukti</span> untuk membuka foto / PDF yang diunggah tim NPAE (hanya lihat).')}
+${st(9,'Dashboard AOH','Tanpa login pun status dapat dipantau di tab <span class="tab">Dashboard AOH</span>.')}
+<div class="tip"><b>Penting:</b> pastikan No. Jar benar, karena nomor ini dipakai tim NPAE untuk dasar lembur pada Realisasi.</div>
+</div>`},
+{code:'WI-03',title:'WI Tim NPAE (Engineer)',sub:'Absensi, cuti & tukar jadwal, realisasi, serta pekerjaan AOH',body:`<div class="wi">
+<div class="sec">A. Absensi Web (setiap shift)</div>
+${st(1,'Absen Masuk','Menu <span class="tab">Absensi Web</span> → <span class="btn g">Absen Masuk</span> saat mulai shift. Lebih dari 15 menit dari jam shift tercatat terlambat.')}
+${st(2,'Absen Pulang','Klik <span class="btn o">Absen Pulang</span> di akhir shift. Jam ini dipakai otomatis di Realisasi.')}
+${st(3,'Cek jadwal','Lihat shift Anda di <span class="tab">Dashboard</span> / <span class="tab">Jadwal Shift</span> (JKS tampil per orang).')}
+<div class="sec">B. Cuti, izin & ganti jadwal</div>
+${st(4,'Ajukan','Menu <span class="tab">Cuti & Pengganti</span> → pilih jenis (Cuti / Training / Sakit / Izin / Ganti Jadwal), tanggal, pengganti, alasan → <span class="btn">Ajukan</span>.')}
+${st(5,'Jika Anda pengganti','Buka <span class="tab">Inbox</span> → <span class="btn g">Setujui</span> / <span class="btn r">Tolak</span>. Tanpa respons 24 jam = disetujui otomatis.')}
+${st(6,'Hasil','Setelah Head NOP setuju (atau 24 jam), Jadwal Final & JKS berubah otomatis.')}
+<div class="sec">C. Realisasi bulanan</div>
+${st(7,'Buka Realisasi','Menu <span class="tab">Realisasi</span> → pilih bulan. Jam masuk/pulang terisi dari absensi, atau jam default shift.')}
+${st(8,'Lengkapi lembur','Baris dengan lembur &gt; 0 <b>wajib</b> diisi No. AOH. Periksa selisih jam.')}
+${st(9,'Preview & tanda tangan','<span class="btn g">OK — Tanda tangan &amp; kirim</span> bila benar, atau <span class="btn w">NOK — Edit lagi</span>. Setelah Head NOP tanda tangan, unduh PDF.')}
+<div class="sec">D. Pekerjaan AOH</div>
+${st(10,'Ambil PJ','Menu <span class="tab">AOH</span> → <span class="btn">Ambil sebagai PJ</span> atau <span class="btn w">Pilih PJ</span> untuk rekan.')}
+${st(11,'Upload bukti','<span class="btn">Bukti pekerjaan</span> → seret / pilih foto atau PDF (maks. 10 MB per file). Klik gambar untuk memperbesar.')}
+${st(12,'Update status','<span class="btn o">Update status</span> → DONE / RESCHEDULE / NOT DONE / CANCEL + catatan (bukti bisa dilampirkan di sini) → <span class="btn g">Simpan status</span>.')}
+<div class="tip"><b>Catatan:</b> RESCHEDULE membuat AOH baru dengan tanggal baru secara otomatis. Bukti hanya bisa dihapus oleh pengunggah atau Head NOP.</div>
+</div>`},
+{code:'WI-04',title:'WI Head NOP',sub:'Penyusunan & persetujuan jadwal, cuti, realisasi, AOH, dan data karyawan',body:`<div class="wi">
+<div class="sec">A. Jadwal shift</div>
+${st(1,'Generate draft','<span class="tab">Jadwal Shift</span> → pilih bulan → generate rotasi otomatis sesuai pola.')}
+${st(2,'Sesuaikan & cek JKS','Klik sel untuk mengganti kode shift; perhatikan tanda bentrok / kurang orang dan JKS.')}
+${st(3,'Setujui','Preview → <span class="btn g">Setujui / Final</span>. Jadwal dikunci, tim diberi tahu, PDF bisa diekspor.')}
+<div class="sec">B. Persetujuan</div>
+${st(4,'Cuti & pengganti','<span class="tab">Inbox</span> / <span class="tab">Cuti</span> → <span class="btn g">Setujui</span> atau <span class="btn r">Tolak</span>. Bisa langsung di tahap mana pun; tanpa respons 24 jam = otomatis disetujui.')}
+${st(5,'Realisasi','Buka realisasi yang diajukan → periksa jam, lembur & No. AOH → tanda tangan. Status menjadi approved dan PDF terbit.')}
+${st(6,'Pantau absensi','Cek keterlambatan dan absen yang belum lengkap di <span class="tab">Absensi Web</span>.')}
+<div class="sec">C. AOH & data</div>
+${st(7,'Kelola AOH','Tunjuk / ganti PJ, <span class="btn r">Hapus</span> AOH yang masih OPEN, atau <span class="btn w">Buka ulang</span> AOH yang sudah ditutup.')}
+${st(8,'Bukti pekerjaan','Dapat menghapus bukti yang salah unggah milik siapa pun.')}
+${st(9,'Data Karyawan','<span class="tab">Data Karyawan</span> → tambah / ubah nama, inisial, jabatan. Perubahan langsung berlaku di jadwal & daftar masuk.')}
+<div class="tip"><b>Kontrol rutin:</b> awal bulan setujui jadwal; harian cek Inbox untuk cuti & AOH OPEN tanpa PJ; akhir bulan tanda tangani realisasi tim.</div>
+</div>`},
+];
+
+const COLORS={P:'#1565c0',S:'#f28c28',M:'#3b3f8f',L:'#7b8794',C:'#2e9d57',T:'#0e8a8a',SKT:'#c94040',I:'#a35bb5',OC:'#b8860b'};
+let html=`<div class="sheet" id="pg-00"><div class="cover"><div class="logo" style="width:96px;height:96px;font-size:36px;margin:0 auto;border-radius:22px">SP</div>
+<h1>SIAP NPAE</h1><div class="s">Sistem Informasi Absensi &amp; Pekerjaan · Service Provisioning</div><div class="s" style="margin-top:6px;font-size:18px">Panduan Flowchart &amp; Work Instruction (WI)</div>
+<div class="toc">${FLOWS.map(f=>`<div><b>${f.code}</b>${f.title}</div>`).join('')}${WIS.map(w=>`<div><b>${w.code}</b>${w.title}</div>`).join('')}</div>
+<div class="roles"><div><b>Requester AOH</b>Input & pantau aktivitas AOH, lihat bukti.</div><div><b>Tim NPAE</b>Absensi, cuti/tukar, realisasi, PJ & status AOH, upload bukti.</div><div style="border-color:var(--org)"><b>Head NOP</b>Susun & setujui jadwal, cuti, realisasi; kelola karyawan & AOH.</div><div style="border-color:#7a52c7"><b>Sistem SIAP</b>Rotasi otomatis, auto-approve 24 jam, notifikasi, PDF, dashboard.</div></div>
+<div style="max-width:1300px;margin:26px auto 0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;font-size:14px">${Object.entries({P:'Pagi',S:'Siang',M:'Malam',L:'Libur',C:'Cuti',T:'Training',SKT:'Sakit',I:'Izin',OC:'On-call'}).map(([k,v])=>`<span><span class="code-chip" style="background:${COLORS[k]}">${k}</span> ${v}</span>`).join('')}</div>
+</div>${footer('Halaman sampul')}</div>`;
+FLOWS.forEach((f,i)=>html+=`<div class="sheet" id="pg-${f.code}">${header(f.code,f.title,f.sub)}${LEG}${flow(f)}${notes(f.notes)}${footer(f.code)}</div>`);
+WIS.forEach(w=>html+=`<div class="sheet" id="pg-${w.code}">${header(w.code,w.title,w.sub)}${w.body}${footer(w.code)}</div>`);
+document.getElementById('root').innerHTML=html;
+window.__errs=[]; FLOWS.forEach(f=>{try{wire(f)}catch(e){window.__errs.push(f.code+':'+e)}});
+window.__ids=['pg-00',...FLOWS.map(f=>'pg-'+f.code),...WIS.map(w=>'pg-'+w.code)];
+</script></body></html>

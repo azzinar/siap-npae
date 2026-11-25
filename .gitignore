@@ -1,0 +1,22 @@
+# Dependensi
+node_modules/
+test/node_modules/
+
+# Rahasia & konfigurasi lokal (jangan pernah di-commit)
+.env
+.env.*
+!.env.example
+.session-secret
+
+# Data aplikasi: database SQLite & file bukti/lampiran
+data/
+uploads/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Lain-lain
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,12 @@
+FROM node:20-bookworm-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY server.js seed.json ./
+COPY public ./public
+ENV NODE_ENV=production DB_FILE=/data/npae.db
+RUN mkdir -p /data && chown node:node /data
+VOLUME ["/data"]
+EXPOSE 8080
+USER node
+CMD ["node", "server.js"]

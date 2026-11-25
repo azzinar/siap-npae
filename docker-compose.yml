@@ -1,0 +1,15 @@
+services:
+  npae:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_FILE: /data/npae.db
+    ports:
+      - "8080:8080"
+    volumes:
+      - npae-data:/data
+volumes:
+  npae-data:
