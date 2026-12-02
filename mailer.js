@@ -14,11 +14,12 @@ function mailConfig(env = process.env) {
     enabled: env.MAIL_ENABLED === 'true' && !!env.SMTP_HOST,
     host: env.SMTP_HOST || '',
     port: +(env.SMTP_PORT || 25),
-    secure: env.SMTP_SECURE === 'true',                    // true = SMTPS port 465; false = STARTTLS bila server mendukung
+    secure: env.SMTP_SECURE === 'true',                    // true = SMTPS port 465; false = STARTTLS
+    requireTLS: env.SMTP_REQUIRE_TLS !== undefined ? env.SMTP_REQUIRE_TLS === 'true' : +(env.SMTP_PORT || 25) === 587, // wajibkan STARTTLS (Office 365)
     user: env.SMTP_USER || '',
     pass: env.SMTP_PASS || '',
     tlsRejectUnauthorized: env.SMTP_TLS_REJECT_UNAUTHORIZED !== 'false',
-    from: env.MAIL_FROM || 'SIAP NPAE <noreply-siap@lintasarta.co.id>',
+    from: (env.MAIL_FROM || 'SIAP NPAE <siap-noreply@lintasarta.co.id>').replace(/&lt;/g, '<').replace(/&gt;/g, '>'),
     replyTo: env.MAIL_REPLY_TO || '',
     appUrl: (env.APP_URL || '').replace(/\/+$/, ''),
     subjectPrefix: env.MAIL_SUBJECT_PREFIX === undefined ? '[SIAP NPAE]' : env.MAIL_SUBJECT_PREFIX,
@@ -62,9 +63,9 @@ function createMailer({ db, getDoc, uploadDir, env = process.env, log = console 
   let transport = null;
   if (cfg.enabled) {
     transport = nodemailer.createTransport({
-      host: cfg.host, port: cfg.port, secure: cfg.secure,
+      host: cfg.host, port: cfg.port, secure: cfg.secure, requireTLS: !cfg.secure && cfg.requireTLS,
       auth: cfg.user ? { user: cfg.user, pass: cfg.pass } : undefined,
-      tls: { rejectUnauthorized: cfg.tlsRejectUnauthorized },
+      tls: { rejectUnauthorized: cfg.tlsRejectUnauthorized, minVersion: 'TLSv1.2' },
       connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000,
     });
     log.log(`Email notifikasi AKTIF via ${cfg.host}:${cfg.port} sebagai ${cfg.from}`);

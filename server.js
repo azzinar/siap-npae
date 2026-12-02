@@ -40,7 +40,9 @@ const CFG = {
     caFile: process.env.LDAP_CA_FILE || '',
     timeoutMs: +(process.env.LDAP_TIMEOUT_MS || 8000),
   },
-  devUsers: process.env.DEV_USERS || '', // "user:password:role:Nama Lengkap:NIK;..."
+  devUsers: process.env.DEV_USERS || '',
+  // Sub-path bila aplikasi dipasang di belakang reverse proxy, mis. https://host/siap-npae/ -> /siap-npae
+  basePath: basePathOf(process.env.BASE_PATH !== undefined ? process.env.BASE_PATH : process.env.APP_URL), // "user:password:role:Nama Lengkap:NIK;..."
 };
 if (!CFG.secret || CFG.secret.length < 24) {
   // Tanpa SESSION_SECRET: buat otomatis sekali dan simpan di samping database agar sesi tetap berlaku setelah restart.
@@ -104,9 +106,9 @@ function readCookie(req, name) {
 }
 function setSession(res, sess) {
   const maxAge = CFG.sessionHours * 3600;
-  res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(sign({ ...sess, exp: Date.now() + maxAge * 1000 }))}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${CFG.cookieSecure ? '; Secure' : ''}`);
+  res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(sign({ ...sess, exp: Date.now() + maxAge * 1000 }))}; Path=${CFG.basePath || '/'}; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${CFG.cookieSecure ? '; Secure' : ''}`);
 }
-function clearSession(res) { res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${CFG.cookieSecure ? '; Secure' : ''}`); }
+function clearSession(res) { res.setHeader('Set-Cookie', `${COOKIE}=; Path=${CFG.basePath || '/'}; HttpOnly; SameSite=Strict; Max-Age=0${CFG.cookieSecure ? '; Secure' : ''}`); }
 
 /* ---------------- LDAP ---------------- */
 const escFilter = s => String(s).replace(/[\\*()\0]/g, c => '\\' + c.charCodeAt(0).toString(16).padStart(2, '0'));
@@ -257,6 +259,13 @@ function applyQuery(rows, q) {
 /* ---------------- App ---------------- */
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+/* Sub-path: terima permintaan dengan atau tanpa awalan BASE_PATH (proxy boleh memotong atau meneruskan awalannya). */
+if (CFG.basePath) app.use((req, res, next) => {
+  if (req.url === CFG.basePath) return res.redirect(301, CFG.basePath + '/');
+  if (req.url.startsWith(CFG.basePath + '/') || req.url.startsWith(CFG.basePath + '?')) req.url = req.url.slice(CFG.basePath.length) || '/';
+  next();
+});
 /* Upload bukti pekerjaan AOH (foto/PDF, maks. 10 MB): disimpan di folder uploads di samping database. */
 const UPLOAD_DIR = path.join(path.dirname(CFG.dbFile), 'uploads');
 /* Email notifikasi: setiap dokumen baru di koleksi "mail" juga dikirim lewat SMTP (lihat mailer.js). */
@@ -429,9 +438,9 @@ const INDEX = path.join(__dirname, 'public', 'index.html');
 function page(req, res) {
   // Pustaka PDF disajikan dari server sendiri (tidak butuh akses internet) dan Google Fonts diganti font sistem bila offline.
   const html = fs.readFileSync(INDEX, 'utf8')
-    .replace('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', '/vendor/jspdf.umd.min.js')
-    .replace('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js', '/vendor/jspdf.plugin.autotable.min.js');
-  const shell = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.NPAE_API='/api';</script><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}</style></head><body>${html}</body></html>`;
+    .replace('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', CFG.basePath + '/vendor/jspdf.umd.min.js')
+    .replace('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js', CFG.basePath + '/vendor/jspdf.plugin.autotable.min.js');
+  const shell = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.NPAE_API=${JSON.stringify(CFG.basePath + '/api')};</script><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}</style></head><body>${html}</body></html>`;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.send(shell);
@@ -448,9 +457,14 @@ app.post('/api/mail/test', auth, async (req, res) => {
   try { await mailer.sendTest(String(req.body?.to || '')); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
-app.listen(CFG.port, () => console.log(`SIAP NPAE berjalan di http://localhost:${CFG.port} (auth: ${CFG.authMode})`));
+app.listen(CFG.port, () => console.log(`SIAP NPAE berjalan di http://localhost:${CFG.port}${CFG.basePath}/ (auth: ${CFG.authMode})`));
 
 /* ---------------- util ---------------- */
+function basePathOf(v) {
+  let p = String(v || '').trim(); if (!p) return '';
+  try { if (/^https?:\/\//i.test(p)) p = new URL(p).pathname; } catch (e) { return ''; }
+  p = '/' + p.replace(/^\/+|\/+$/g, ''); return p === '/' ? '' : p;
+}
 function splitList(v) { return String(v || '').split(';').map(s => s.trim()).filter(Boolean); }
 function loadDotEnv(file) {
   if (!fs.existsSync(file)) return;
