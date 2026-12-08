@@ -1,4 +1,5 @@
 <title>SIAP NPAE</title>
+<meta name="claude:search" content="Aplikasi tim untuk jadwal shift, absensi web, cuti dan pengganti, realisasi jam kerja bertanda tangan, serta kegiatan AOH dengan bukti pekerjaan. Pengguna memilih nama lalu mengisi atau menyetujui data; notifikasi tampil di Inbox beserta pratinjau email. Tampilan korporat biru dengan latar kota dan cuaca. Mirip sistem penjadwalan dan absensi karyawan.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
@@ -239,6 +240,18 @@ table.aoh tr.st-CANCEL td, table.aoh tr.st-NOTDONE td{background:var(--SKT-bg)}
 table.aoh td .btn-row{justify-content:center}
 .bk-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px}
 .bk-item{border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface-2); display:flex; flex-direction:column; min-width:0}
+.em-line{font-size:12px;color:var(--text-dim);margin-top:4px}
+.em-meta{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;font-size:13px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.em-meta>span{color:var(--text-dim)}
+.em-wrap{background:#f4f7fb;border-radius:10px;padding:16px;overflow:auto}
+.em-card{max-width:600px;margin:0 auto;background:#fff;border:1px solid #d5dde7;border-radius:10px;overflow:hidden;color:#1d2b3a;font-family:Segoe UI,Arial,sans-serif}
+.em-top{background:#0b2a55;color:#fff;padding:14px 20px;border-bottom:4px solid #f28c28;display:flex;flex-direction:column}
+.em-top b{font-size:17px}.em-top span{font-size:12px;opacity:.85}
+.em-body{padding:18px 20px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.em-sj{font-size:16px;font-weight:700;color:#0b2a55;margin-bottom:8px}
+.em-btn{display:inline-block;background:#1565c0;color:#fff!important;text-decoration:none;padding:9px 16px;border-radius:6px;font-weight:700;margin-top:8px}
+.em-att{font-size:12px;color:#5b6b7d}
+.em-foot{padding:10px 20px;background:#f4f7fb;font-size:11px;color:#5b6b7d}
 .bk-link{border:0;background:none;padding:0;cursor:pointer;color:var(--primary);font:inherit;text-decoration:underline;text-underline-offset:2px}
 .bk-item .th{cursor:zoom-in;aspect-ratio:4/3; background:#e9eef5; display:grid; place-items:center; overflow:hidden}
 .bk-item .th img{width:100%; height:100%; object-fit:cover; display:block}
@@ -534,8 +547,8 @@ table.aohd tr.st-DONE td{background:var(--I-bg)} table.aohd tr.st-RESCHEDULE td{
 
   <!-- INBOX -->
   <section class="panel" id="tab-inbox" hidden>
-    <div class="ph"><h2>Inbox</h2><p>Email notifikasi aplikasi (disimulasikan di sini): pengajuan yang perlu approval Anda, status pengajuan Anda, pengumuman jadwal final, dan report realisasi PDF.</p></div>
-    <div class="btn-row"><button class="btn ghost sm" id="btnReadAll" type="button">Tandai semua dibaca</button></div>
+    <div class="ph"><h2>Inbox</h2><p>Notifikasi aplikasi, juga dikirim sebagai email dari siap-noreply@lintasarta.co.id ke alamat di Data Karyawan (di versi artifact email hanya disimulasikan): pengajuan yang perlu approval Anda, status pengajuan Anda, pengumuman jadwal final, dan report realisasi PDF.</p></div>
+    <div class="btn-row"><button class="btn ghost sm" id="btnReadAll" type="button">Tandai semua dibaca</button><button class="btn ghost sm" id="btnOutbox" type="button" hidden>Log email keluar</button></div>
     <div class="card-list" id="inboxList"></div>
   </section>
 </div>
@@ -807,13 +820,53 @@ function rincianOf(row){ const r={}; (row||[]).forEach(c=>r[c]=(r[c]||0)+1); ret
 /* =========================================================
    EMAIL (disimulasikan di Inbox) & LOG
    ========================================================= */
+const MAIL_FROM_NAME = 'SIAP NPAE', MAIL_FROM_ADDR = 'siap-noreply@lintasarta.co.id';
+const MAIL_APP_URL = 'https://primbon.lintasarta.co.id/siap-npae/';
+function emailEnvelope(ids, attach){
+  const to = [], skip = [];
+  ids.forEach(id=>{ const e = empById(id); if(!e) return; const a = String(e.email||'').trim(); (a ? to : skip).push(a ? {nama:e.nama, email:a} : e.nama); });
+  return {from:`${MAIL_FROM_NAME} <${MAIL_FROM_ADDR}>`, to, skip, attachName: attach ? attachFileName(attach) : '', mode: API ? 'server' : 'simulasi', ts: Date.now()};
+}
+function attachFileName(a){ return a.type==='jadwal' ? `Jadwal NPAE - ${BULAN[a.m-1]} ${a.y}.pdf` : a.type==='realisasi' ? `Realisasi ${empName(a.emp)} - ${BULAN[a.m-1]} ${a.y}.pdf` : 'lampiran.pdf'; }
+function emailHtml(x){
+  const em = x.email || emailEnvelope(x.to||[], x.attach);
+  const body = esc(x.body||'').replace(/\n/g,'<br>');
+  return `<div class="em-wrap"><div class="em-card">
+    <div class="em-top"><b>SIAP NPAE</b><span>Sistem Informasi Absensi &amp; Pekerjaan · Service Provisioning</span></div>
+    <div class="em-body"><div class="em-sj">${esc(x.subject)}</div>${body}
+      <p><a class="em-btn" href="${esc(MAIL_APP_URL)}" target="_blank" rel="noopener">Buka SIAP NPAE</a></p>
+      ${em.attachName?`<p class="em-att">📎 Lampiran: ${esc(em.attachName)}</p>`:''}</div>
+    <div class="em-foot">Dikirim otomatis oleh SIAP NPAE${x.from?` atas aksi ${esc(x.from)}`:''}. Jangan membalas email ini. Notifikasi yang sama juga ada di menu Inbox aplikasi.</div>
+  </div></div>`;
+}
+function emailToText(em){ return em.to.length ? em.to.map(t=>`${t.nama} <${t.email}>`).join(', ') : '—'; }
+function previewEmail(id){
+  const x = MAIL.find(m=>m.id===id) || (OUTBOX||[]).find(m=>m.id===id); if(!x) return;
+  const em = x.email || emailEnvelope(x.to||[], x.attach);
+  openModal({title:'Pratinjau email', wide:true, html:`<div style="display:grid;gap:10px">
+    <div class="em-meta"><span>Dari</span><b>${esc(em.from)}</b><span>Kepada</span><div>${esc(emailToText(em))}</div>
+      ${em.skip&&em.skip.length?`<span>Tidak dikirim</span><div class="faint">${esc(em.skip.join(', '))} (belum ada email di Data Karyawan)</div>`:''}
+      <span>Subjek</span><b>[SIAP NPAE] ${esc(x.subject)}</b><span>Waktu</span><div>${esc(fmtTs(x.ts))}</div>
+      <span>Status</span><div>${em.mode==='server'?'<span class="badge b-info">Dikirim oleh server</span>':'<span class="badge b-pending">Simulasi</span> <span class="faint">versi artifact tidak mengirim email sungguhan</span>'}</div></div>
+    ${emailHtml(x)}</div>`, actions:[{label:'Tutup', cls:'ghost', value:null}]});
+  markRead(id);
+}
+let OUTBOX = [];
+async function openOutbox(){
+  if(!isHead()) return;
+  OUTBOX = (await dList('mail', {orderBy:'ts', dir:'desc', limit:150})).filter(x=>x && x.subject);
+  const rows = OUTBOX.map(x=>{ const em = x.email || emailEnvelope(x.to||[], x.attach);
+    return `<tr><td class="mono" style="white-space:nowrap">${esc(fmtTs(x.ts))}</td><td>${esc(x.subject)}</td><td style="font-size:12px">${esc(em.to.map(t=>t.email).join(', ')||'—')}${em.skip&&em.skip.length?`<div class="faint">tanpa email: ${esc(em.skip.join(', '))}</div>`:''}</td><td>${em.attachName?'📎':''}</td><td><button class="btn ghost sm" type="button" data-call="previewEmail|${esc(x.id)}">Lihat</button></td></tr>`; }).join('');
+  openModal({title:'Log email keluar', wide:true, html:`<p class="hint" style="margin:0 0 8px">Semua notifikasi yang dikirim sebagai email dari <b>${MAIL_FROM_ADDR}</b>. ${API?'':'Di versi artifact ini email hanya <b>disimulasikan</b>; pengiriman sungguhan berjalan di server SIAP NPAE.'}</p>
+    <div class="tscroll"><table><thead><tr><th>Waktu</th><th>Subjek</th><th>Kepada</th><th></th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="muted">Belum ada email.</td></tr>'}</tbody></table></div>`, actions:[{label:'Tutup', cls:'ghost', value:null}]});
+}
 async function sendMail(to, subject, body, extra={}){
   const ids = [...new Set((Array.isArray(to)?to:[to]).filter(Boolean))];
   if(!ids.length) return;
   const id = uid();
   // Versi server: PDF lampiran dibuat di browser lalu disimpan di server agar ikut terkirim di email.
   const attachFile = (API && extra.attach && isNpae()) ? await attachPdfFile(extra.attach) : null;
-  await dSet('mail/'+id, {to:ids, subject, body, from: extra.from || (ME ? ME.nama : 'Sistem'), ts: Date.now(), readBy:[], link: extra.link || null, attach: extra.attach || null, ...(attachFile ? {attachFile} : {})});
+  await dSet('mail/'+id, {to:ids, subject, body, from: extra.from || (ME ? ME.nama : 'Sistem'), ts: Date.now(), readBy:[], link: extra.link || null, attach: extra.attach || null, ...(attachFile ? {attachFile} : {}), email: emailEnvelope(ids, extra.attach)});
   if(!DB) await refreshMail();
 }
 async function logActivity(text){ await dSet('activity/'+uid(), {text, ts:Date.now()}); }
@@ -1104,6 +1157,7 @@ function bindStatic(){
   $('btnAohCopy').addEventListener('click', copyAohTable);
   $('btnAohCsv').addEventListener('click', exportAohCsv);
   $('btnMailTest').addEventListener('click', mailTest);
+  $('btnOutbox').addEventListener('click', openOutbox);
   // absensi web
   $('btnIn').addEventListener('click', clockIn);
   $('btnOut').addEventListener('click', clockOut);
@@ -2588,13 +2642,16 @@ async function deleteHoliday(d){ if(!isHead()) return; delete HOLIDAYS[d]; await
    ========================================================= */
 function renderInbox(){
   if(!ME) return;
+  $('btnOutbox').hidden = !isHead();
   $('inboxList').innerHTML = MAIL.length ? MAIL.map(x=>{
     const unread = !(x.readBy||[]).includes(ME.id);
     return `<div class="mail ${unread?'unread':''}" data-call="openMail|${x.id}">
       <div class="ic">${esc(initials(x.from))}</div>
-      <div class="bd"><div class="hd"><span>Dari: ${esc(x.from)} &lt;noreply@siap-npae&gt;</span><span>${fmtTs(x.ts)}</span></div>
+      <div class="bd"><div class="hd"><span>Dari: ${MAIL_FROM_NAME} &lt;${MAIL_FROM_ADDR}&gt; · oleh ${esc(x.from)}</span><span>${fmtTs(x.ts)}</span></div>
         <div class="sj">${esc(x.subject)}</div><div class="tx">${esc(x.body)}</div>
-        <div class="act">${x.link?`<button class="btn ghost sm" type="button" data-call="goLink|${x.id}">Buka</button>`:''}${x.attach?`<button class="btn ghost sm" type="button" data-call="downloadAttach|${x.id}">📎 Unduh PDF</button>`:''}</div>
+        ${(()=>{ const em = x.email || emailEnvelope(x.to||[], x.attach); const mine = em.to.find(t=>t.email && (empById(ME.id)||ME).email===t.email);
+          return `<div class="em-line">✉ ${mine?`Email ke <b>${esc(mine.email)}</b>`:`Email ke ${em.to.length} penerima`}${em.mode==='server'?'':' <span class="badge b-pending">simulasi</span>'}</div>`; })()}
+        <div class="act"><button class="btn ghost sm" type="button" data-call="previewEmail|${x.id}">Lihat email</button>${x.link?`<button class="btn ghost sm" type="button" data-call="goLink|${x.id}">Buka</button>`:''}${x.attach?`<button class="btn ghost sm" type="button" data-call="downloadAttach|${x.id}">📎 Unduh PDF</button>`:''}</div>
       </div></div>`;
   }).join('') : '<div class="empty">Inbox kosong.</div>';
 }
