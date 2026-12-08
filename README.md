@@ -35,6 +35,19 @@ docker compose up -d --build   # data tetap aman di volume npae-data
 ```
 Rollback ke versi sebelumnya: lihat `git log --oneline`, lalu `git checkout <commit>` dan jalankan ulang `docker compose up -d --build`.
 
+## Dipasang di sub-path (reverse proxy)
+Contoh produksi: `https://primbon.lintasarta.co.id/siap-npae/`. Isi `APP_URL` dengan alamat tersebut (atau `BASE_PATH=/siap-npae`). Aplikasi menerima permintaan baik bila proxy meneruskan awalan `/siap-npae` maupun bila memotongnya. Contoh Nginx:
+```nginx
+location /siap-npae/ {
+    proxy_pass http://127.0.0.1:8080;          # awalan /siap-npae ikut diteruskan
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 20m;                  # upload bukti s.d. 10 MB
+}
+```
+Karena diakses lewat HTTPS, isi `COOKIE_SECURE=true`.
+
 ## Instalasi tanpa Docker
 ```bash
 npm ci --omit=dev
@@ -105,7 +118,7 @@ Setiap notifikasi yang masuk Inbox aplikasi juga dikirim ke email penerima (kolo
 | Status AOH berubah | Head NOP | – |
 
 **Cara mengaktifkan**
-1. Minta ke tim IT/Messaging: host & port SMTP relay, akun pengirim (mis. `noreply-siap@lintasarta.co.id`) beserta password bila relay butuh login, dan izin firewall dari server SIAP ke SMTP.
+1. Minta ke tim IT/Messaging: host & port SMTP relay, akun pengirim (mis. `siap-noreply@lintasarta.co.id`) beserta password bila relay butuh login, dan izin firewall dari server SIAP ke SMTP.
 2. Isi bagian *Email notifikasi* di `.env`, lalu `MAIL_ENABLED=true` dan `APP_URL` sesuai alamat aplikasi.
 3. Uji dari server: `npm run mail:test -- alamat@lintasarta.co.id` (Docker: `docker compose exec npae node test/mail-test.js alamat@lintasarta.co.id`).
 4. Restart aplikasi. Head NOP dapat melihat status pengiriman dan mengirim email uji di menu **Data Karyawan**.
