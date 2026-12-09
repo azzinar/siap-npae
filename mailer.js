@@ -34,6 +34,10 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 
 function renderHtml(mail, cfg) {
   const body = esc(mail.body || '').replace(/\n/g, '<br>');
+  const acts = mail.actions ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:20px 0 6px"><tr>
+<td style="padding-right:10px"><a href="${esc(mail.actions.approve)}" style="background:#2e9d57;color:#fff;text-decoration:none;padding:11px 22px;border-radius:6px;font-weight:bold;display:inline-block">✔ Setujui</a></td>
+<td><a href="${esc(mail.actions.reject)}" style="background:#c94040;color:#fff;text-decoration:none;padding:11px 22px;border-radius:6px;font-weight:bold;display:inline-block">✖ Tolak</a></td></tr></table>
+<p style="font-size:12px;color:#5b6b7d;margin:0">Tombol berlaku ${mail.actions.hours} jam dan hanya untuk Anda. Setelah diklik, konfirmasi sekali lagi di halaman SIAP NPAE.</p>` : '';
   const btn = cfg.appUrl ? `<p style="margin:22px 0 4px"><a href="${esc(cfg.appUrl)}" style="background:#1565c0;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:bold;display:inline-block">Buka SIAP NPAE</a></p>` : '';
   return `<!doctype html><html><body style="margin:0;background:#f4f7fb;font-family:Segoe UI,Arial,sans-serif;color:#1d2b3a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7fb;padding:24px 0"><tr><td align="center">
@@ -41,22 +45,23 @@ function renderHtml(mail, cfg) {
 <tr><td style="background:#0b2a55;color:#fff;padding:16px 24px;border-bottom:4px solid #f28c28"><b style="font-size:18px">SIAP NPAE</b><br><span style="font-size:12px;opacity:.85">Sistem Informasi Absensi &amp; Pekerjaan · Service Provisioning</span></td></tr>
 <tr><td style="padding:22px 24px;font-size:14px;line-height:1.6">
 <div style="font-size:16px;font-weight:bold;color:#0b2a55;margin-bottom:10px">${esc(mail.subject)}</div>
-${body}${btn}
+${body}${acts}${btn}
 ${mail.attachName ? `<p style="font-size:12px;color:#5b6b7d;margin-top:16px">Lampiran: ${esc(mail.attachName)}</p>` : ''}
 </td></tr>
 <tr><td style="padding:12px 24px;background:#f4f7fb;font-size:11px;color:#5b6b7d">Dikirim otomatis oleh SIAP NPAE${mail.from ? ` atas aksi ${esc(mail.from)}` : ''}. Jangan membalas email ini. Notifikasi yang sama juga ada di menu Inbox aplikasi.</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
-function createMailer({ db, getDoc, uploadDir, env = process.env, log = console }) {
+function createMailer({ db, getDoc, uploadDir, env = process.env, log = console, actionLinks = null }) {
   const cfg = mailConfig(env);
   db.exec(`CREATE TABLE IF NOT EXISTS mail_outbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT, mail_id TEXT NOT NULL, recipients TEXT NOT NULL, subject TEXT NOT NULL,
     body TEXT, sender TEXT, attach_id TEXT, attach_name TEXT, status TEXT NOT NULL DEFAULT 'pending',
     attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, last_error TEXT, created_at INTEGER NOT NULL, sent_at INTEGER)`);
   db.exec('CREATE INDEX IF NOT EXISTS mail_outbox_due ON mail_outbox(status, next_at)');
+  try { db.exec('ALTER TABLE mail_outbox ADD COLUMN action_json TEXT'); } catch (e) { /* kolom sudah ada */ }
   const q = {
-    add: db.prepare('INSERT INTO mail_outbox(mail_id,recipients,subject,body,sender,attach_id,attach_name,next_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)'),
+    add: db.prepare('INSERT INTO mail_outbox(mail_id,recipients,subject,body,sender,attach_id,attach_name,next_at,created_at,action_json) VALUES(?,?,?,?,?,?,?,?,?,?)'),
     due: db.prepare("SELECT * FROM mail_outbox WHERE status='pending' AND next_at<=? ORDER BY id LIMIT 20"),
     ok: db.prepare("UPDATE mail_outbox SET status='sent', attempts=attempts+1, sent_at=?, last_error=NULL WHERE id=? AND status='pending'"),
     fail: db.prepare('UPDATE mail_outbox SET status=?, attempts=?, next_at=?, last_error=? WHERE id=?'),
@@ -82,8 +87,14 @@ function createMailer({ db, getDoc, uploadDir, env = process.env, log = console 
     const subject = String(mail.subject || 'Notifikasi SIAP NPAE').slice(0, 300);
     const att = mail.attachFile && typeof mail.attachFile === 'object' && /^[a-z0-9]{8,40}$/.test(String(mail.attachFile.id || '')) ? mail.attachFile : null;
     const fixed = (cfg.fixedTo[String(mail.kind || '')] || []).map(a => 'email:' + a);
-    q.add.run(mailId, JSON.stringify([...new Set([...fixed, ...mail.to.map(String)])].slice(0, 200)), subject, String(mail.body || '').slice(0, 20000),
-      String(mail.from || ''), att ? att.id : null, att ? String(att.name || 'lampiran.pdf').slice(0, 200) : null, Date.now(), Date.now());
+    const add = (rcpt, action) => q.add.run(mailId, JSON.stringify(rcpt.slice(0, 200)), subject, String(mail.body || '').slice(0, 20000),
+      String(mail.from || ''), att ? att.id : null, att ? String(att.name || 'lampiran.pdf').slice(0, 200) : null, Date.now(), Date.now(), action ? JSON.stringify(action) : null);
+    const ids = [...new Set(mail.to.map(String))];
+    const action = actionLinks && mail.action && typeof mail.action === 'object' && mail.action.type === 'request' && typeof mail.action.id === 'string' ? { type: 'request', id: mail.action.id } : null;
+    if (action) { // tombol Setujui/Tolak bersifat pribadi: satu email per penerima
+      if (fixed.length) add(fixed, null);
+      for (const id of ids) add([id], action);
+    } else add([...new Set([...fixed, ...ids])], null);
     setImmediate(tick);
     return 1;
   }
@@ -106,8 +117,9 @@ function createMailer({ db, getDoc, uploadDir, env = process.env, log = console 
       if (meta && meta.type === 'application/pdf' && fs.existsSync(f)) attachments.push({ filename: row.attach_name || 'lampiran.pdf', path: f, contentType: 'application/pdf' });
     }
     const mail = { subject: row.subject, body: row.body, from: row.sender, attachName: attachments.length ? row.attach_name : '' };
+    if (row.action_json && actionLinks) { const ids = JSON.parse(row.recipients); mail.actions = actionLinks(JSON.parse(row.action_json), ids[0]); }
     const subject = cfg.subjectPrefix && !row.subject.startsWith(cfg.subjectPrefix) ? `${cfg.subjectPrefix} ${row.subject}` : row.subject;
-    const text = `${row.body || ''}${cfg.appUrl ? `\n\nBuka SIAP NPAE: ${cfg.appUrl}` : ''}\n\n-- \nDikirim otomatis oleh SIAP NPAE. Jangan membalas email ini.`;
+    const text = `${row.body || ''}${mail.actions ? `\n\nSetujui: ${mail.actions.approve}\nTolak: ${mail.actions.reject}` : ''}${cfg.appUrl ? `\n\nBuka SIAP NPAE: ${cfg.appUrl}` : ''}\n\n-- \nDikirim otomatis oleh SIAP NPAE. Jangan membalas email ini.`;
     await transport.sendMail({ from: cfg.from, to, replyTo: cfg.replyTo || undefined, subject, text, html: renderHtml(mail, cfg), attachments,
       headers: { 'X-SIAP-Mail-Id': row.mail_id, 'Auto-Submitted': 'auto-generated' } });
   }

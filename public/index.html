@@ -250,6 +250,7 @@ table.aoh td .btn-row{justify-content:center}
 .em-body{padding:18px 20px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 .em-sj{font-size:16px;font-weight:700;color:#0b2a55;margin-bottom:8px}
 .em-btn{display:inline-block;background:#1565c0;color:#fff!important;text-decoration:none;padding:9px 16px;border-radius:6px;font-weight:700;margin-top:8px}
+.em-acts{display:flex;gap:10px;margin:16px 0 4px}.em-ok,.em-no{color:#fff;padding:10px 20px;border-radius:6px;font-weight:700}.em-ok{background:#2e9d57}.em-no{background:#c94040}
 .em-att{font-size:12px;color:#5b6b7d}
 .em-foot{padding:10px 20px;background:#f4f7fb;font-size:11px;color:#5b6b7d}
 .bk-link{border:0;background:none;padding:0;cursor:pointer;color:var(--primary);font:inherit;text-decoration:underline;text-underline-offset:2px}
@@ -836,6 +837,7 @@ function emailHtml(x){
   return `<div class="em-wrap"><div class="em-card">
     <div class="em-top"><b>SIAP NPAE</b><span>Sistem Informasi Absensi &amp; Pekerjaan · Service Provisioning</span></div>
     <div class="em-body"><div class="em-sj">${esc(x.subject)}</div>${body}
+      ${x.action&&x.action.type==='request'?`<p class="em-acts"><span class="em-ok">✔ Setujui</span><span class="em-no">✖ Tolak</span></p><p class="em-att">Tombol berlaku 72 jam dan hanya untuk penerima. Setelah diklik, konfirmasi sekali lagi di halaman SIAP NPAE.${em.mode==='server'?'':' (Di versi artifact tombol ini hanya contoh tampilan.)'}</p>`:''}
       <p><a class="em-btn" href="${esc(MAIL_APP_URL)}" target="_blank" rel="noopener">Buka SIAP NPAE</a></p>
       ${em.attachName?`<p class="em-att">📎 Lampiran: ${esc(em.attachName)}</p>`:''}</div>
     <div class="em-foot">Dikirim otomatis oleh SIAP NPAE${x.from?` atas aksi ${esc(x.from)}`:''}. Jangan membalas email ini. Notifikasi yang sama juga ada di menu Inbox aplikasi.</div>
@@ -868,7 +870,7 @@ async function sendMail(to, subject, body, extra={}){
   const id = uid();
   // Versi server: PDF lampiran dibuat di browser lalu disimpan di server agar ikut terkirim di email.
   const attachFile = (API && extra.attach && isNpae()) ? await attachPdfFile(extra.attach) : null;
-  await dSet('mail/'+id, {to:ids, subject, body, from: extra.from || (ME ? ME.nama : 'Sistem'), ts: Date.now(), readBy:[], link: extra.link || null, attach: extra.attach || null, ...(attachFile ? {attachFile} : {}), ...(extra.kind ? {kind: extra.kind} : {}), email: emailEnvelope(ids, extra.attach, extra.kind)});
+  await dSet('mail/'+id, {to:ids, subject, body, from: extra.from || (ME ? ME.nama : 'Sistem'), ts: Date.now(), readBy:[], link: extra.link || null, attach: extra.attach || null, ...(attachFile ? {attachFile} : {}), ...(extra.kind ? {kind: extra.kind} : {}), ...(extra.action ? {action: extra.action} : {}), email: emailEnvelope(ids, extra.attach, extra.kind)});
   if(!DB) await refreshMail();
 }
 async function logActivity(text){ await dSet('activity/'+uid(), {text, ts:Date.now()}); }
@@ -1436,8 +1438,8 @@ async function submitRequest(){
   const id = uid();
   if(!await dSet('requests/'+id, r)) return;
   const what = `${jenis} tanggal ${fmtDate(tanggal)} (shift ${orig.emp})`;
-  if(peng) await sendMail(peng, `[Approval Pengganti] ${ME.nama} – ${jenis} ${tanggal}`, `${ME.nama} mengajukan ${what} dan memilih Anda sebagai pengganti.\n${jenis==='Ganti Jadwal' ? `Shift Anda ${orig.peng} akan ditukar menjadi ${orig.emp}.` : `Anda akan masuk shift ${orig.emp} menggantikan ${ME.nama}.`}\nAlasan: ${alasan}\n\nMohon approve atau reject. Jika tidak direspons dalam 24 jam, otomatis disetujui.`, {link:{tab:'cuti', id}});
-  else await sendMail(heads().map(h=>h.id), `[Approval] ${ME.nama} – ${jenis} ${tanggal}`, `${ME.nama} mengajukan ${what}.\nAlasan: ${alasan}\n\nMohon approve atau reject. Jika tidak direspons dalam 24 jam, otomatis disetujui.`, {link:{tab:'cuti', id}});
+  if(peng) await sendMail(peng, `[Approval Pengganti] ${ME.nama} – ${jenis} ${tanggal}`, `${ME.nama} mengajukan ${what} dan memilih Anda sebagai pengganti.\n${jenis==='Ganti Jadwal' ? `Shift Anda ${orig.peng} akan ditukar menjadi ${orig.emp}.` : `Anda akan masuk shift ${orig.emp} menggantikan ${ME.nama}.`}\nAlasan: ${alasan}\n\nMohon approve atau reject. Jika tidak direspons dalam 24 jam, otomatis disetujui.`, {link:{tab:'cuti', id}, action:{type:'request', id}});
+  else await sendMail(heads().map(h=>h.id), `[Approval] ${ME.nama} – ${jenis} ${tanggal}`, `${ME.nama} mengajukan ${what}.\nAlasan: ${alasan}\n\nMohon approve atau reject. Jika tidak direspons dalam 24 jam, otomatis disetujui.`, {link:{tab:'cuti', id}, action:{type:'request', id}});
   await logActivity(`Pengajuan ${jenis} dari ${ME.nama} untuk ${tanggal}.`);
   toast('Pengajuan terkirim.', 'success');
   $('reqReason').value=''; $('reqDate').value=''; $('reqCheck').innerHTML=''; $('reqDate').className='';
@@ -1509,7 +1511,7 @@ async function approveRequest(r, actor){
     r.stage='head'; r.stageDeadline = now + AUTO_MS;
     r.history = (r.history||[]).concat([{act: actor ? 'Disetujui pengganti' : 'Disetujui otomatis (pengganti tidak merespons 24 jam)', by, ts:now}]);
     await dSet('requests/'+id, r);
-    await sendMail(heads().map(h=>h.id), `[Approval] ${empName(r.empId)} – ${r.jenis} ${r.tanggal}`, `${empName(r.empId)} mengajukan ${r.jenis} tanggal ${fmtDate(r.tanggal)}${r.penggantiId?` dengan pengganti ${empName(r.penggantiId)} (sudah disetujui)`:''}.\nAlasan: ${r.alasan}\n\nMohon approve atau reject. Jika tidak direspons dalam 24 jam, otomatis disetujui.`, {link:{tab:'cuti', id}, from: by});
+    await sendMail(heads().map(h=>h.id), `[Approval] ${empName(r.empId)} – ${r.jenis} ${r.tanggal}`, `${empName(r.empId)} mengajukan ${r.jenis} tanggal ${fmtDate(r.tanggal)}${r.penggantiId?` dengan pengganti ${empName(r.penggantiId)} (sudah disetujui)`:''}.\nAlasan: ${r.alasan}\n\nMohon approve atau reject. Jika tidak direspons dalam 24 jam, otomatis disetujui.`, {link:{tab:'cuti', id}, from: by, action:{type:'request', id}});
     await sendMail(r.empId, `[Proses] ${r.jenis} ${r.tanggal} disetujui pengganti`, `Pengajuan ${r.jenis} Anda tanggal ${fmtDate(r.tanggal)} sudah disetujui pengganti dan kini menunggu Head NOP.`, {link:{tab:'cuti', id}, from: by});
     if(actor) toast('Disetujui. Diteruskan ke Head NOP.', 'success');
     return;
