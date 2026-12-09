@@ -147,3 +147,9 @@ Email approval pengajuan Cuti, Training, Sakit, Izin, dan Ganti Jadwal berisi to
 
 ## TTD tersimpan
 Tim NPAE dan Head NOP dapat mengunggah tanda tangan (foto/scan PNG/JPG atau digambar langsung) di menu **Data Karyawan → kolom TTD**. Latar gambar dibersihkan otomatis. Tim NPAE hanya bisa mengubah TTD miliknya sendiri; Head NOP bisa mengubah semua. TTD disimpan di koleksi `ttd` database dan tidak bisa dibaca akun requester.
+
+## Auto-approve 24 jam
+Server memeriksa tiap menit dan menyetujui otomatis bila tidak ada tindakan selama 24 jam, walau tidak ada yang membuka aplikasi:
+- **Pengajuan cuti/izin/sakit/training/ganti jadwal**: per tahap. Tahap pengganti diteruskan ke Head NOP (24 jam baru), tahap Head NOP langsung disetujui dan Jadwal Final/JKS diperbarui. Bila Jadwal Final sudah berubah, pengajuan ditolak otomatis.
+- **Report realisasi**: 24 jam sejak dikirim pemohon. TTD tersimpan Head NOP tetap dibubuhkan dengan keterangan kecil "Auto approved" (cap "DISETUJUI OTOMATIS" hanya bila Head NOP belum punya TTD tersimpan) dan dikirim ke pemohon & Head NOP.
+Matikan dengan `AUTO_APPROVE_ENABLED=false` di `.env`.

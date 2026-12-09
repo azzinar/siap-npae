@@ -471,6 +471,12 @@ function page(req, res) {
 app.get('/vendor/jspdf.umd.min.js', (req, res) => res.sendFile(path.join(__dirname, 'node_modules', 'jspdf', 'dist', 'jspdf.umd.min.js')));
 app.get('/vendor/jspdf.plugin.autotable.min.js', (req, res) => res.sendFile(path.join(__dirname, 'node_modules', 'jspdf-autotable', 'dist', 'jspdf.plugin.autotable.min.js')));
 actions.register(app);
+/* Auto-approve 24 jam dijalankan server (tidak bergantung ada pengguna yang membuka aplikasi). */
+const AUTO_ON = process.env.AUTO_APPROVE_ENABLED !== 'false';
+if (AUTO_ON) {
+  const runAuto = () => { try { const n = actions.runAuto(); if (n) console.log(`Auto-approve 24 jam: ${n} dokumen diproses.`); } catch (e) { console.error('Auto-approve gagal:', e.message); } };
+  setTimeout(runAuto, 5000); const t = setInterval(runAuto, 60000); if (t.unref) t.unref();
+}
 app.get('/', page);
 app.get('/index.html', page);
 app.get('/healthz', (req, res) => res.json({ ok: true, auth: CFG.authMode, mail: mailer.status().enabled }));

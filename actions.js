@@ -67,9 +67,9 @@ function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onM
   }
   const logActivity = text => setDoc('activity', uid(), { text, ts: Date.now() });
   function reject(id, r, actor, note) {
-    const label = actor.role === 'Head NOP' ? 'Ditolak Head NOP' : 'Ditolak pengganti';
+    const label = actor.auto || actor.nama === 'Sistem' ? 'Ditolak otomatis' : actor.role === 'Head NOP' ? 'Ditolak Head NOP' : 'Ditolak pengganti';
     r.status = 'rejected'; r.stage = null;
-    r.history = (r.history || []).concat([{ act: label + ' (via email)', by: actor.nama, ts: Date.now(), note }]);
+    r.history = (r.history || []).concat([{ act: label + (actor.auto ? '' : ' (via email)'), by: actor.nama, ts: Date.now(), note }]);
     setDoc('requests', id, r);
     sendMail(r.empId, `[Ditolak] ${r.jenis} ${r.tanggal}`, `Pengajuan ${r.jenis} Anda tanggal ${fmtDate(r.tanggal)} ditolak oleh ${actor.nama}.${note ? `\nCatatan: ${note}` : ''}\n\nJadwal Final tidak berubah. Anda dapat membuat pengajuan baru.`, { link: { tab: 'cuti', id }, from: actor.nama });
     if (r.penggantiId && actor.id !== r.penggantiId) sendMail(r.penggantiId, `[Ditolak] ${empName(r.empId)} – ${r.jenis} ${r.tanggal}`, `Pengajuan ${r.jenis} ${empName(r.empId)} tanggal ${fmtDate(r.tanggal)} yang menunjuk Anda sebagai pengganti ditolak oleh ${actor.nama}. Jadwal Anda tidak berubah.`, { link: { tab: 'cuti', id }, from: actor.nama });
@@ -77,14 +77,14 @@ function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onM
     return 'Pengajuan ditolak. Pemohon sudah diberi tahu.';
   }
   function approve(id, r, actor) {
-    const now = Date.now(); const by = actor.nama;
-    if (r.stage === 'pengganti' && actor.role !== 'Head NOP') {
+    const now = Date.now(); const by = actor.nama; const auto = !!actor.auto;
+    if (r.stage === 'pengganti' && (auto || actor.role !== 'Head NOP')) {
       r.stage = 'head'; r.stageDeadline = now + AUTO_MS;
-      r.history = (r.history || []).concat([{ act: 'Disetujui pengganti (via email)', by, ts: now }]);
+      r.history = (r.history || []).concat([{ act: auto ? 'Disetujui otomatis (pengganti tidak merespons 24 jam)' : 'Disetujui pengganti (via email)', by, ts: now }]);
       setDoc('requests', id, r);
       sendMail(heads().map(h => h.id), `[Approval] ${empName(r.empId)} – ${r.jenis} ${r.tanggal}`, `${empName(r.empId)} mengajukan ${r.jenis} tanggal ${fmtDate(r.tanggal)}${r.penggantiId ? ` dengan pengganti ${empName(r.penggantiId)} (sudah disetujui)` : ''}.\nAlasan: ${r.alasan}\n\nMohon approve atau reject. Jika tidak direspons dalam 24 jam, otomatis disetujui.`, { link: { tab: 'cuti', id }, from: by, action: { type: 'request', id } });
       sendMail(r.empId, `[Proses] ${r.jenis} ${r.tanggal} disetujui pengganti`, `Pengajuan ${r.jenis} Anda tanggal ${fmtDate(r.tanggal)} sudah disetujui pengganti dan kini menunggu Head NOP.`, { link: { tab: 'cuti', id }, from: by });
-      logActivity(`Pengajuan ${r.jenis} ${empName(r.empId)} (${r.tanggal}) disetujui pengganti ${by} lewat email.`);
+      logActivity(auto ? `Pengajuan ${r.jenis} ${empName(r.empId)} (${r.tanggal}) disetujui otomatis di tahap pengganti (24 jam tanpa respons).` : `Pengajuan ${r.jenis} ${empName(r.empId)} (${r.tanggal}) disetujui pengganti ${by} lewat email.`);
       return 'Terima kasih, pengajuan disetujui dan diteruskan ke Head NOP.';
     }
     const { y, m, d } = parseISO(r.tanggal); const key = `${y}-${pad(m)}`;
@@ -101,12 +101,12 @@ function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onM
     sd.updatedAt = now;
     setDoc('schedules', key, sd);
     r.status = 'approved'; r.stage = null;
-    r.history = (r.history || []).concat([{ act: 'Disetujui Head NOP (via email)', by, ts: now }, { act: 'JKS & Jadwal Final diperbarui', by: 'Sistem', ts: now }]);
+    r.history = (r.history || []).concat([{ act: auto ? 'Disetujui otomatis (Head NOP tidak merespons 24 jam)' : 'Disetujui Head NOP (via email)', by, ts: now }, { act: 'JKS & Jadwal Final diperbarui', by: 'Sistem', ts: now }]);
     setDoc('requests', id, r);
     const jksE = jksOf(sd.codes[r.empId]), jksP = r.penggantiId ? jksOf(sd.codes[r.penggantiId]) : null;
     sendMail([r.empId, r.penggantiId], `[Disetujui] ${r.jenis} ${r.tanggal}`, `Pengajuan ${r.jenis} ${empName(r.empId)} tanggal ${fmtDate(r.tanggal)} DISETUJUI.\nJKS ${BULAN[m - 1]} ${y}: ${empName(r.empId)} ${jksE} jam${r.penggantiId ? `, ${empName(r.penggantiId)} ${jksP} jam` : ''}.`, { link: { tab: 'jadwal', y, m }, from: by });
     sendMail(listDocs('employees').filter(e => e.role !== 'Requester').map(e => e.id), `[Update Jadwal Final] ${BULAN[m - 1]} ${y}`, `Jadwal Final ${BULAN[m - 1]} ${y} diperbarui: ${empName(r.empId)} ${r.jenis}${r.penggantiId ? ` (pengganti ${empName(r.penggantiId)})` : ''} pada ${fmtDate(r.tanggal)}.`, { link: { tab: 'jadwal', y, m }, attach: { type: 'jadwal', y, m }, from: by });
-    logActivity(`Pengajuan ${r.jenis} ${empName(r.empId)} (${r.tanggal}) disetujui oleh ${by} lewat email; Jadwal Final diperbarui.`);
+    logActivity(`Pengajuan ${r.jenis} ${empName(r.empId)} (${r.tanggal}) disetujui ${auto ? 'otomatis (24 jam tanpa respons)' : `oleh ${by} lewat email`}; Jadwal Final diperbarui.`);
     return 'Pengajuan disetujui. Jadwal Final dan JKS sudah diperbarui, dan pemohon serta pengganti sudah diberi tahu.';
   }
 
@@ -122,20 +122,25 @@ function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onM
     return 'Report dikembalikan ke pemohon beserta catatan Anda.';
   }
   function rlApprove(id, d, actor, ttd) {
-    const { y, m } = ymOf(id); const now = Date.now();
-    Object.assign(d, { status: 'approved', headSig: ttd, headSignedAt: now, headId: actor.id });
-    d.history = (d.history || []).concat([{ act: 'Disetujui & ditandatangani Head NOP (via email)', by: actor.nama, ts: now }]);
+    const { y, m } = ymOf(id); const now = Date.now(); const auto = !!actor.auto;
+    let signer = actor;
+    if (auto) { // TTD tersimpan Head NOP tetap dibubuhkan, PDF diberi keterangan kecil "Auto approved"
+      const hs = heads(); const h = hs.find(x => { const t = getDoc('ttd', x.id); return t && t.img; }) || hs[0] || null;
+      const t = h ? getDoc('ttd', h.id) : null; ttd = t && t.img ? t.img : null; signer = h || { id: null, nama: 'Head NOP', nik: '-' };
+    }
+    Object.assign(d, { status: 'approved', headSig: ttd, headSignedAt: now, headId: signer.id, autoApproved: auto });
+    d.history = (d.history || []).concat([{ act: auto ? 'Disetujui otomatis (Head NOP tidak merespons 24 jam)' : 'Disetujui & ditandatangani Head NOP (via email)', by: actor.nama, ts: now }]);
     setDoc('realisasi', id, d);
     let attachFile = null;
     if (d.snap && makeRealisasiPdf) {
-      try { attachFile = makeRealisasiPdf(d.snap, { status: 'approved', reqSig: d.reqSig, reqSignedAt: d.reqSignedAt, headSig: ttd, headSignedAt: now, headNama: actor.nama, headNik: actor.nik, printedAt: now }, `Realisasi ${empName(d.empId)} - ${BULAN[m - 1]} ${y}.pdf`); }
+      try { attachFile = makeRealisasiPdf(d.snap, { status: 'approved', autoApproved: auto, reqSig: d.reqSig, reqSignedAt: d.reqSignedAt, headSig: ttd, headSignedAt: now, headNama: signer.nama, headNik: signer.nik, printedAt: now }, `Realisasi ${empName(d.empId)} - ${BULAN[m - 1]} ${y}.pdf`); }
       catch (e) { console.error('PDF realisasi gagal dibuat:', e.message); }
     }
     const t = (d.snap && d.snap.tot) || {};
-    sendMail([d.empId, ...heads().map(h => h.id)], `[Final] Report Realisasi ${empName(d.empId)} – ${BULAN[m - 1]} ${y} (PDF)`,
-      `Report realisasi ${empName(d.empId)} ${BULAN[m - 1]} ${y} telah disetujui dan ditandatangani oleh ${actor.nama} (Head NOP) lewat email.\nTotal realisasi ${n1(t.real)} jam, lembur ${n1(t.lembur)} jam, KJK ${n1(t.kjk)} jam, TKJK ${n1(t.tkjk)} jam.\n\n${attachFile ? 'PDF report final terlampir.' : 'PDF report final dapat diunduh di menu Realisasi Absensi.'}`,
+    sendMail([d.empId, ...heads().map(h => h.id)], `[Final] Report Realisasi ${empName(d.empId)} – ${BULAN[m - 1]} ${y} (${auto ? 'disetujui otomatis' : 'PDF'})`,
+      `Report realisasi ${empName(d.empId)} ${BULAN[m - 1]} ${y} ${auto ? 'disetujui otomatis oleh sistem karena tidak ada tindakan Head NOP dalam 24 jam sejak dikirim' : `telah disetujui dan ditandatangani oleh ${actor.nama} (Head NOP) lewat email`}.\nTotal realisasi ${n1(t.real)} jam, lembur ${n1(t.lembur)} jam, KJK ${n1(t.kjk)} jam, TKJK ${n1(t.tkjk)} jam.\n\n${attachFile ? 'PDF report final terlampir.' : 'PDF report final dapat diunduh di menu Realisasi Absensi.'}`,
       { link: { tab: 'absen', emp: d.empId, y, m }, attach: { type: 'realisasi', emp: d.empId, y, m }, attachFile, from: actor.nama });
-    logActivity(`Realisasi ${empName(d.empId)} ${BULAN[m - 1]} ${y} disetujui dan ditandatangani ${actor.nama} lewat email.`);
+    logActivity(auto ? `Realisasi ${empName(d.empId)} ${BULAN[m - 1]} ${y} disetujui otomatis (24 jam tanpa tindakan Head NOP).` : `Realisasi ${empName(d.empId)} ${BULAN[m - 1]} ${y} disetujui dan ditandatangani ${actor.nama} lewat email.`);
     return `Report realisasi disetujui dan TTD Anda sudah dibubuhkan. ${attachFile ? 'PDF final' : 'Notifikasi'} sudah dikirim ke ${empName(d.empId)} dan Head NOP.`;
   }
   function rlSummary(id, d) {
@@ -225,6 +230,22 @@ ${r.penggantiId ? `<dt>Pengganti</dt><dd>${esc(empName(r.penggantiId))}</dd>` : 
       } catch (e) { console.error('Aksi email gagal:', e); res.status(500).send(page('Gagal memproses', '<p>Terjadi kesalahan. Silakan proses lewat aplikasi SIAP NPAE.</p>', 'no')); }
     });
   }
-  return { actionLinks, register, tokenFor, readToken };
+  /* Auto-approve 24 jam, dijalankan server tiap menit: pengajuan cuti/izin/sakit/training/ganti jadwal per tahap, dan report realisasi. */
+  const SYS = { id: 'system', nama: 'Sistem (otomatis 24 jam)', role: 'Head NOP', auto: true };
+  function runAuto(now = Date.now()) {
+    let n = 0;
+    for (const r of listDocs('requests')) {
+      if (r.status !== 'pending' || !r.stageDeadline || r.stageDeadline > now) continue;
+      const { id, ...doc } = r;
+      try { approve(id, doc, SYS); n++; } catch (e) { console.error('Auto-approve pengajuan gagal:', id, e.message); }
+    }
+    for (const d of listDocs('realisasi')) {
+      if (d.status !== 'submitted' || !d.submittedAt || d.submittedAt + AUTO_MS > now) continue;
+      const { id, ...doc } = d;
+      try { rlApprove(id, doc, SYS, null); n++; } catch (e) { console.error('Auto-approve realisasi gagal:', id, e.message); }
+    }
+    return n;
+  }
+  return { actionLinks, register, tokenFor, readToken, runAuto };
 }
 module.exports = { createActions };
