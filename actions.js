@@ -1,4 +1,4 @@
-/* SIAP NPAE — Setujui/Tolak pengajuan cuti, izin, sakit, training, dan ganti jadwal langsung dari email.
+/* SIAP NPAE — Setujui/Tolak langsung dari email: pengajuan cuti/izin/sakit/training/ganti jadwal, dan report realisasi bulanan.
    Setiap email approval berisi tautan bertanda tangan (HMAC) yang khusus untuk satu penerima, satu pengajuan, dan satu tahap.
    GET menampilkan halaman konfirmasi (aman dari pemindai tautan email), POST yang benar-benar memproses. */
 const crypto = require('crypto');
@@ -15,7 +15,7 @@ const jksOf = row => (row || []).reduce((s, c) => s + (SHIFT_HOURS[c] || 0), 0);
 const uid = () => Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onMail, validHours = 72 }) {
+function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onMail, makeRealisasiPdf = null, validHours = 72 }) {
   const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
   const sig = body => crypto.createHmac('sha256', secret).update('act:' + body).digest('base64url').slice(0, 32);
   const heads = () => listDocs('employees').filter(e => e.role === 'Head NOP');
@@ -23,8 +23,8 @@ function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onM
   const empName = id => (emp(id) || {}).nama || '—';
   const base = () => (appUrl || '').replace(/\/+$/, '') || basePath || '';
 
-  function tokenFor(reqId, empId, stage) {
-    const body = b64({ r: reqId, a: empId, s: stage, x: Date.now() + validHours * 3600e3 });
+  function tokenFor(reqId, empId, stage, kind) {
+    const body = b64({ ...(kind ? { k: kind } : {}), r: reqId, a: empId, s: stage, x: Date.now() + validHours * 3600e3 });
     return body + '.' + sig(body);
   }
   function readToken(t) {
@@ -36,7 +36,14 @@ function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onM
   }
   /* Dipanggil mailer saat menyusun email untuk satu penerima. */
   function actionLinks(action, empId) {
-    if (!action || action.type !== 'request' || String(empId).startsWith('email:')) return null;
+    if (!action || String(empId).startsWith('email:')) return null;
+    if (action.type === 'realisasi') {
+      const d = getDoc('realisasi', action.id); const actor = emp(empId);
+      if (!d || d.status !== 'submitted' || !actor || actor.role !== 'Head NOP') return null;
+      const url = `${base()}/a/${tokenFor(action.id, empId, rlStage(d), 'rl')}`;
+      return { approve: url + '?d=setujui', reject: url + '?d=tolak', hours: validHours };
+    }
+    if (action.type !== 'request') return null;
     const r = getDoc('requests', action.id); if (!r || r.status !== 'pending') return null;
     if (!canAct(r, emp(empId))) return null;
     const url = `${base()}/a/${tokenFor(action.id, empId, r.stage)}`;
@@ -48,11 +55,14 @@ function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onM
     return r.stage === 'pengganti' && r.penggantiId === actor.id;
   }
 
+  const rlStage = d => 's' + (d.submittedAt || 0);
+  const ymOf = id => { const m = /__(\d{4})-(\d{2})$/.exec(id) || []; return { y: +m[1], m: +m[2] }; };
+
   /* --- logika approval, setara dengan approveRequest/rejectRequest di aplikasi --- */
   function sendMail(to, subject, body, extra = {}) {
     const ids = [...new Set((Array.isArray(to) ? to : [to]).filter(Boolean))]; if (!ids.length) return;
     const id = uid();
-    const doc = { to: ids, subject, body, from: extra.from || 'Sistem', ts: Date.now(), readBy: [], link: extra.link || null, attach: extra.attach || null, ...(extra.action ? { action: extra.action } : {}) };
+    const doc = { to: ids, subject, body, from: extra.from || 'Sistem', ts: Date.now(), readBy: [], link: extra.link || null, attach: extra.attach || null, ...(extra.attachFile ? { attachFile: extra.attachFile } : {}), ...(extra.action ? { action: extra.action } : {}) };
     onMail(id, doc);
   }
   const logActivity = text => setDoc('activity', uid(), { text, ts: Date.now() });
@@ -100,13 +110,49 @@ function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onM
     return 'Pengajuan disetujui. Jadwal Final dan JKS sudah diperbarui, dan pemohon serta pengganti sudah diberi tahu.';
   }
 
+  /* --- realisasi bulanan (setara previewRealisasi approve/reject di aplikasi) --- */
+  const n1 = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  function rlReject(id, d, actor, note) {
+    const { y, m } = ymOf(id); const now = Date.now();
+    Object.assign(d, { status: 'returned', note, reqSig: null, reqSignedAt: null });
+    d.history = (d.history || []).concat([{ act: 'Not Approved (via email)', by: actor.nama, ts: now, note }]);
+    setDoc('realisasi', id, d);
+    sendMail(d.empId, `[Not Approved] Realisasi ${BULAN[m - 1]} ${y}`, `Report realisasi Anda ${BULAN[m - 1]} ${y} tidak disetujui oleh ${actor.nama}.\nCatatan: ${note}\n\nSilakan edit realisasi dan nomor jaringan lembur (AOH), lalu kirim ulang.`, { link: { tab: 'absen', emp: d.empId, y, m }, from: actor.nama });
+    logActivity(`Realisasi ${empName(d.empId)} ${BULAN[m - 1]} ${y} dikembalikan (Not Approved) oleh ${actor.nama} lewat email.`);
+    return 'Report dikembalikan ke pemohon beserta catatan Anda.';
+  }
+  function rlApprove(id, d, actor, ttd) {
+    const { y, m } = ymOf(id); const now = Date.now();
+    Object.assign(d, { status: 'approved', headSig: ttd, headSignedAt: now, headId: actor.id });
+    d.history = (d.history || []).concat([{ act: 'Disetujui & ditandatangani Head NOP (via email)', by: actor.nama, ts: now }]);
+    setDoc('realisasi', id, d);
+    let attachFile = null;
+    if (d.snap && makeRealisasiPdf) {
+      try { attachFile = makeRealisasiPdf(d.snap, { status: 'approved', reqSig: d.reqSig, reqSignedAt: d.reqSignedAt, headSig: ttd, headSignedAt: now, headNama: actor.nama, headNik: actor.nik, printedAt: now }, `Realisasi ${empName(d.empId)} - ${BULAN[m - 1]} ${y}.pdf`); }
+      catch (e) { console.error('PDF realisasi gagal dibuat:', e.message); }
+    }
+    const t = (d.snap && d.snap.tot) || {};
+    sendMail([d.empId, ...heads().map(h => h.id)], `[Final] Report Realisasi ${empName(d.empId)} – ${BULAN[m - 1]} ${y} (PDF)`,
+      `Report realisasi ${empName(d.empId)} ${BULAN[m - 1]} ${y} telah disetujui dan ditandatangani oleh ${actor.nama} (Head NOP) lewat email.\nTotal realisasi ${n1(t.real)} jam, lembur ${n1(t.lembur)} jam, KJK ${n1(t.kjk)} jam, TKJK ${n1(t.tkjk)} jam.\n\n${attachFile ? 'PDF report final terlampir.' : 'PDF report final dapat diunduh di menu Realisasi Absensi.'}`,
+      { link: { tab: 'absen', emp: d.empId, y, m }, attach: { type: 'realisasi', emp: d.empId, y, m }, attachFile, from: actor.nama });
+    logActivity(`Realisasi ${empName(d.empId)} ${BULAN[m - 1]} ${y} disetujui dan ditandatangani ${actor.nama} lewat email.`);
+    return `Report realisasi disetujui dan TTD Anda sudah dibubuhkan. ${attachFile ? 'PDF final' : 'Notifikasi'} sudah dikirim ke ${empName(d.empId)} dan Head NOP.`;
+  }
+  function rlSummary(id, d) {
+    const { y, m } = ymOf(id); const t = (d.snap && d.snap.tot) || null;
+    const missing = d.snap ? d.snap.rows.filter(r => r.lembur > 0 && !String(r.aoh || '').trim()).length : 0;
+    return `<dl><dt>Pemohon</dt><dd>${esc(empName(d.empId))}</dd><dt>Periode</dt><dd>${esc(BULAN[m - 1] + ' ' + y)}</dd>
+${t ? `<dt>Hari hadir</dt><dd>${t.hadir}</dd><dt>Realisasi</dt><dd>${n1(t.real)} jam (JKS ${n1(t.jks)}, JKN ${n1(t.jkn)})</dd><dt>Lembur</dt><dd>${n1(t.lembur)} jam${missing ? ` · <b style="color:#c94040">${missing} baris tanpa no. AOH</b>` : ''}</dd><dt>KJK / TKJK</dt><dd>${n1(t.kjk)} / ${n1(t.tkjk)} jam</dd>` : ''}
+${d.submittedAt ? `<dt>Dikirim</dt><dd>${esc(new Date(d.submittedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }))} WIB</dd>` : ''}</dl>`;
+  }
+
   /* --- halaman --- */
   function page(title, inner, tone = 'info') {
     const col = { info: '#1565c0', ok: '#2e9d57', no: '#c94040', warn: '#b86e00' }[tone];
     return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} · SIAP NPAE</title>
 <style>body{margin:0;background:#f4f7fb;font:16px/1.55 "Segoe UI",Roboto,Arial,sans-serif;color:#1d2b3a}.c{max-width:560px;margin:6vh auto;background:#fff;border:1px solid #d5dde7;border-radius:12px;overflow:hidden}
 .t{background:#0b2a55;color:#fff;padding:16px 22px;border-bottom:4px solid #f28c28}.t b{font-size:18px}.t span{display:block;font-size:12px;opacity:.85}.b{padding:22px}
-h1{font-size:20px;margin:0 0 12px;color:${col}}dl{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;margin:0 0 16px;font-size:14px}dt{color:#5b6b7d}dd{margin:0}
+h1{font-size:20px;margin:0 0 12px;color:${col}}.sig{display:flex;gap:12px;align-items:center;border:1px solid #d5dde7;border-radius:8px;padding:10px;margin:0 0 6px;font-size:13px}.sig img{height:54px;max-width:170px;background:#fff;border:1px solid #d5dde7;border-radius:4px}dl{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;margin:0 0 16px;font-size:14px}dt{color:#5b6b7d}dd{margin:0}
 textarea{width:100%;min-height:70px;font:inherit;border:1px solid #c6d2e1;border-radius:8px;padding:8px;box-sizing:border-box}
 .btn{border:0;border-radius:8px;padding:12px 22px;font:700 16px inherit;color:#fff;cursor:pointer;min-height:44px}.ok{background:#2e9d57}.no{background:#c94040}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 a{color:#1565c0}.f{font-size:12px;color:#5b6b7d;margin-top:16px}</style></head><body><div class="c"><div class="t"><b>SIAP NPAE</b><span>Sistem Informasi Absensi &amp; Pekerjaan · Service Provisioning</span></div><div class="b"><h1>${esc(title)}</h1>${inner}
@@ -115,7 +161,14 @@ a{color:#1565c0}.f{font-size:12px;color:#5b6b7d;margin-top:16px}</style></head><
   function load(token) {
     const t = readToken(token);
     if (!t) return { err: ['Tautan tidak valid', 'Tautan ini tidak dikenali. Buka SIAP NPAE untuk memproses pengajuan.'] };
-    if (Date.now() > t.x) return { err: ['Tautan kedaluwarsa', 'Tautan di email ini sudah tidak berlaku. Silakan proses pengajuan lewat menu Cuti &amp; Pengganti di SIAP NPAE.'] };
+    if (Date.now() > t.x) return { err: ['Tautan kedaluwarsa', `Tautan di email ini sudah tidak berlaku. Silakan proses lewat menu ${t.k === 'rl' ? 'Realisasi Absensi' : 'Cuti &amp; Pengganti'} di SIAP NPAE.`] };
+    if (t.k === 'rl') {
+      const d = getDoc('realisasi', t.r); const actor = emp(t.a);
+      if (!d) return { err: ['Report tidak ditemukan', 'Report realisasi ini sudah dihapus.'] };
+      if (d.status !== 'submitted' || rlStage(d) !== t.s) return { err: ['Sudah diproses', `Report ini sudah berstatus <b>${esc({ approved: 'disetujui', returned: 'dikembalikan (Not Approved)', draft: 'draft', submitted: 'dikirim ulang (gunakan email terbaru)' }[d.status] || d.status)}</b>. Tidak ada yang perlu dilakukan.`], tone: 'warn' };
+      if (!actor || actor.role !== 'Head NOP') return { err: ['Tidak berwenang', 'Hanya Head NOP yang dapat menyetujui report realisasi.'] };
+      return { t, d, actor, rl: true };
+    }
     const r = getDoc('requests', t.r); const actor = emp(t.a);
     if (!r) return { err: ['Pengajuan tidak ditemukan', 'Pengajuan ini sudah dihapus.'] };
     if (r.status !== 'pending') return { err: ['Sudah diproses', `Pengajuan ini sudah berstatus <b>${esc({ approved: 'disetujui', rejected: 'ditolak', cancelled: 'dibatalkan' }[r.status] || r.status)}</b>. Tidak ada yang perlu dilakukan.`], tone: 'warn' };
@@ -129,11 +182,19 @@ a{color:#1565c0}.f{font-size:12px;color:#5b6b7d;margin-top:16px}</style></head><
 ${r.penggantiId ? `<dt>Pengganti</dt><dd>${esc(empName(r.penggantiId))}</dd>` : ''}<dt>Alasan</dt><dd>${esc(r.alasan || '-')}</dd>${r.status === 'pending' ? `<dt>Tahap</dt><dd>${r.stage === 'pengganti' ? 'Menunggu persetujuan pengganti' : 'Menunggu Head NOP'}</dd>` : ''}</dl>`;
   }
   function register(app) {
-    const noStore = res => { res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'"); res.setHeader('Referrer-Policy', 'no-referrer'); };
+    const noStore = res => { res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'"); res.setHeader('Referrer-Policy', 'no-referrer'); };
     app.get('/a/:token', (req, res) => {
       noStore(res); const L = load(req.params.token);
       if (L.err) return res.status(L.tone ? 200 : 400).send(page(L.err[0], `<p>${L.err[1]}</p>`, L.tone || 'no'));
       const want = req.query.d === 'tolak' ? 'tolak' : 'setujui';
+      if (L.rl) {
+        const ttd = getDoc('ttd', L.actor.id); const img = ttd && ttd.img;
+        const form = want === 'tolak'
+          ? `<form method="post"><input type="hidden" name="d" value="tolak"><label for="n">Catatan untuk pemohon (wajib)</label><textarea id="n" name="note" maxlength="500" required placeholder="Contoh: nomor AOH tanggal 14 salah"></textarea><div class="row"><button class="btn no" type="submit">Not Approved</button></div></form><p class="f">Berubah pikiran? <a href="?d=setujui">Setujui saja</a>.</p>`
+          : img ? `<p style="font-size:14px;margin:0 0 6px">TTD yang akan dibubuhkan di PDF:</p><div class="sig"><img src="${esc(img)}" alt="TTD tersimpan"><span>TTD tersimpan ${esc(L.actor.nama)}<br>dari Data Karyawan</span></div><form method="post"><input type="hidden" name="d" value="setujui"><div class="row"><button class="btn ok" type="submit">Setujui &amp; tanda tangan</button></div></form><p class="f">Ingin menolak? <a href="?d=tolak">Not Approved dengan catatan</a>.</p>`
+          : `<p style="color:#b86e00"><b>TTD Anda belum tersimpan.</b> Unggah TTD di menu Data Karyawan (kolom TTD) di SIAP NPAE, lalu klik lagi tombol Setujui di email ini. Atau setujui langsung di menu Realisasi Absensi.</p><p class="f">Ingin menolak? <a href="?d=tolak">Not Approved dengan catatan</a>.</p>`;
+        return res.send(page(`Halo ${L.actor.nama}`, `<p>Konfirmasi keputusan Anda untuk report realisasi berikut (PDF ada di lampiran email):</p>${rlSummary(L.t.r, L.d)}${form}`));
+      }
       const form = want === 'tolak'
         ? `<form method="post"><input type="hidden" name="d" value="tolak"><label for="n">Alasan penolakan (opsional)</label><textarea id="n" name="note" maxlength="500"></textarea><div class="row"><button class="btn no" type="submit">Tolak pengajuan</button></div></form><p class="f">Berubah pikiran? <a href="?d=setujui">Setujui saja</a>.</p>`
         : `<form method="post"><input type="hidden" name="d" value="setujui"><div class="row"><button class="btn ok" type="submit">Setujui pengajuan</button></div></form><p class="f">Ingin menolak? <a href="?d=tolak">Tolak pengajuan</a>.</p>`;
@@ -143,6 +204,20 @@ ${r.penggantiId ? `<dt>Pengganti</dt><dd>${esc(empName(r.penggantiId))}</dd>` : 
       noStore(res); const L = load(req.params.token);
       if (L.err) return res.status(L.tone ? 200 : 400).send(page(L.err[0], `<p>${L.err[1]}</p>`, L.tone || 'no'));
       const id = L.t.r, r = L.r;
+      if (L.rl) {
+        try {
+          if (req.body && req.body.d === 'tolak') {
+            const note = String(req.body.note || '').trim().slice(0, 500);
+            if (!note) return res.status(400).send(page('Catatan wajib diisi', `<p>Tulis catatan agar pemohon tahu apa yang perlu diperbaiki.</p><p><a href="?d=tolak">Kembali</a></p>`, 'warn'));
+            const msg = rlReject(id, L.d, L.actor, note);
+            return res.send(page('Report dikembalikan', `<p>${esc(msg)}</p>${rlSummary(id, L.d)}`, 'no'));
+          }
+          const ttd = getDoc('ttd', L.actor.id);
+          if (!ttd || !ttd.img) return res.status(409).send(page('TTD belum tersimpan', '<p>Unggah TTD Anda di menu Data Karyawan, lalu klik lagi tombol Setujui di email.</p>', 'warn'));
+          const msg = rlApprove(id, L.d, L.actor, ttd.img);
+          return res.send(page('Berhasil disetujui', `<p>${esc(msg)}</p>${rlSummary(id, L.d)}`, 'ok'));
+        } catch (e) { console.error('Aksi email realisasi gagal:', e); return res.status(500).send(page('Gagal memproses', '<p>Terjadi kesalahan. Silakan proses lewat aplikasi SIAP NPAE.</p>', 'no')); }
+      }
       try {
         const msg = req.body && req.body.d === 'tolak' ? reject(id, r, L.actor, String(req.body.note || '').trim().slice(0, 500)) : approve(id, r, L.actor);
         const ok = !(req.body && req.body.d === 'tolak') && !/ditolak/i.test(msg);

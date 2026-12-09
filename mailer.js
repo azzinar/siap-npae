@@ -90,7 +90,7 @@ function createMailer({ db, getDoc, uploadDir, env = process.env, log = console,
     const add = (rcpt, action) => q.add.run(mailId, JSON.stringify(rcpt.slice(0, 200)), subject, String(mail.body || '').slice(0, 20000),
       String(mail.from || ''), att ? att.id : null, att ? String(att.name || 'lampiran.pdf').slice(0, 200) : null, Date.now(), Date.now(), action ? JSON.stringify(action) : null);
     const ids = [...new Set(mail.to.map(String))];
-    const action = actionLinks && mail.action && typeof mail.action === 'object' && mail.action.type === 'request' && typeof mail.action.id === 'string' ? { type: 'request', id: mail.action.id } : null;
+    const action = actionLinks && mail.action && typeof mail.action === 'object' && ['request', 'realisasi'].includes(mail.action.type) && typeof mail.action.id === 'string' ? { type: mail.action.type, id: mail.action.id } : null;
     if (action) { // tombol Setujui/Tolak bersifat pribadi: satu email per penerima
       if (fixed.length) add(fixed, null);
       for (const id of ids) add([id], action);
