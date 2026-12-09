@@ -129,3 +129,12 @@ Setiap notifikasi yang masuk Inbox aplikasi juga dikirim ke email penerima (kolo
 - Penerima yang belum punya email dilewati; notifikasinya tetap ada di Inbox.
 - PDF lampiran dibuat oleh browser pengirim lalu disimpan di folder `uploads` di samping database.
 - Status: `GET /healthz` menampilkan `mail: true/false`; detail antrean ada di menu Data Karyawan (Head NOP).
+
+## Setujui / Tolak langsung dari email
+Email approval pengajuan Cuti, Training, Sakit, Izin, dan Ganti Jadwal berisi tombol **✔ Setujui** dan **✖ Tolak**.
+- Pengganti menerima email dengan tombol untuk tahap pengganti; setelah ia setuju, Head NOP menerima email dengan tombol untuk tahap akhir. Head NOP boleh langsung memutuskan di tahap mana pun.
+- Setiap tombol bersifat **pribadi** (satu email per penerima), ditandatangani dengan `SESSION_SECRET`, hanya untuk satu pengajuan dan satu tahap, dan berlaku `MAIL_ACTION_HOURS` jam (bawaan 72).
+- Klik tombol membuka halaman konfirmasi SIAP NPAE berisi ringkasan pengajuan; keputusan baru diproses setelah tombol di halaman itu ditekan. Ini disengaja: Microsoft 365 (Safe Links) dan antivirus email membuka setiap tautan secara otomatis, sehingga tautan yang langsung memproses akan menyetujui pengajuan tanpa sepengetahuan penerima.
+- Saat disetujui Head NOP, Jadwal Final dan JKS diperbarui otomatis, dan pemohon, pengganti, serta tim menerima email pemberitahuan. Tautan yang sudah dipakai, kedaluwarsa, atau diubah akan ditolak.
+- Halaman konfirmasi bisa dibuka tanpa login, jadi `APP_URL` harus berupa alamat yang bisa dijangkau penerima (mis. dari jaringan kantor/VPN).
+

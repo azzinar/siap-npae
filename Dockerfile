@@ -2,7 +2,8 @@ FROM node:20-bookworm-slim
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js seed.json ./
+COPY server.js mailer.js actions.js seed.json ./
+COPY test/mail-test.js ./test/
 COPY public ./public
 ENV NODE_ENV=production DB_FILE=/data/npae.db
 RUN mkdir -p /data && chown node:node /data

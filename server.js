@@ -13,6 +13,7 @@ const express = require('express');
 const Database = require('better-sqlite3');
 const { Client } = require('ldapts');
 const { createMailer } = require('./mailer');
+const { createActions } = require('./actions');
 
 /* ---------------- Konfigurasi (.env) ---------------- */
 loadDotEnv(path.join(__dirname, '.env'));
@@ -269,7 +270,11 @@ if (CFG.basePath) app.use((req, res, next) => {
 /* Upload bukti pekerjaan AOH (foto/PDF, maks. 10 MB): disimpan di folder uploads di samping database. */
 const UPLOAD_DIR = path.join(path.dirname(CFG.dbFile), 'uploads');
 /* Email notifikasi: setiap dokumen baru di koleksi "mail" juga dikirim lewat SMTP (lihat mailer.js). */
-const mailer = createMailer({ db, getDoc, uploadDir: UPLOAD_DIR });
+/* Setujui/Tolak pengajuan cuti langsung dari email (lihat actions.js). */
+const actions = createActions({ secret: CFG.secret, appUrl: process.env.APP_URL || '', basePath: CFG.basePath, getDoc, setDoc, listDocs,
+  validHours: +(process.env.MAIL_ACTION_HOURS || 72),
+  onMail: (id, doc) => { doc.email = mailer.envelope(doc); setDoc('mail', id, doc); try { mailer.enqueue(id, doc); } catch (e) { console.error('Antrean email gagal:', e.message); } } });
+const mailer = createMailer({ db, getDoc, uploadDir: UPLOAD_DIR, actionLinks: (a, empId) => actions.actionLinks(a, empId) });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const okType = t => /^image\/(png|jpe?g|gif|webp|heic|heif|bmp)$/.test(t) || t === 'application/pdf';
 const safeId = id => /^[a-z0-9]{8,40}$/.test(id);
@@ -448,6 +453,7 @@ function page(req, res) {
 }
 app.get('/vendor/jspdf.umd.min.js', (req, res) => res.sendFile(path.join(__dirname, 'node_modules', 'jspdf', 'dist', 'jspdf.umd.min.js')));
 app.get('/vendor/jspdf.plugin.autotable.min.js', (req, res) => res.sendFile(path.join(__dirname, 'node_modules', 'jspdf-autotable', 'dist', 'jspdf.plugin.autotable.min.js')));
+actions.register(app);
 app.get('/', page);
 app.get('/index.html', page);
 app.get('/healthz', (req, res) => res.json({ ok: true, auth: CFG.authMode, mail: mailer.status().enabled }));
