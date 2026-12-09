@@ -1545,10 +1545,13 @@ async function approveRequest(r, actor){
   if(actor) toast('Pengajuan disetujui. Jadwal Final diperbarui.', 'success');
 }
 let autoBusy = false;
-/* Realisasi yang 24 jam tidak di-approve/ditolak Head NOP: disetujui otomatis oleh sistem (tanpa TTD Head NOP, PDF diberi cap "Disetujui otomatis"). */
+/* Realisasi yang 24 jam tidak di-approve/ditolak Head NOP: disetujui otomatis; TTD tersimpan Head NOP dibubuhkan + keterangan "Auto approved". */
 async function autoApproveRealisasi(id, doc){
   const [emp, ym] = id.split('__'); const y = +ym.slice(0,4), m = +ym.slice(5,7); const now = Date.now();
-  Object.assign(doc, {status:'approved', headSig:null, headSignedAt:now, headId:null, autoApproved:true});
+  // TTD tersimpan Head NOP tetap dibubuhkan (bila ada), dengan keterangan kecil "Auto approved" di PDF.
+  let head = null, sig = null; for(const h of heads()){ const t = await dGet('ttd/'+h.id); if(t && t.img){ head = h; sig = t.img; break; } }
+  if(!head) head = heads()[0] || null;
+  Object.assign(doc, {status:'approved', headSig:sig, headSignedAt:now, headId:head?head.id:null, autoApproved:true});
   doc.history = (doc.history||[]).concat([{act:'Disetujui otomatis (Head NOP tidak merespons 24 jam)', by:'Sistem', ts:now}]);
   if(!await dSet('realisasi/'+id, doc)) return;
   const t = (doc.snap && doc.snap.tot) || {};
@@ -1643,7 +1646,7 @@ function renderAttendance(){
   const last = (doc.history||[]).slice(-1)[0];
   $('attBanner').innerHTML =
     st==='submitted' ? `<div class="banner warn"><span class="txt">Report sudah ditandatangani pemohon dan menunggu approval Head NOP${doc.submittedAt?` · dikirim ${fmtTs(doc.submittedAt)} · otomatis disetujui dalam ${relLeft(doc.submittedAt + AUTO_MS - Date.now())} bila tidak ada tindakan`:''}.</span>${isHead()?`<button class="btn sm" type="button" data-call="previewRealisasi">Review &amp; Approve</button>`:''}</div>` :
-    st==='approved' ? `<div class="banner ok"><span class="txt">${doc.autoApproved ? `Report disetujui otomatis oleh sistem (24 jam tanpa tindakan Head NOP) · ${fmtTs(doc.headSignedAt)}` : `Report disetujui dan ditandatangani ${esc(empName(doc.headId))} · ${fmtTs(doc.headSignedAt)}`}. PDF sudah dikirim ke Head NOP dan pemohon.</span></div>` :
+    st==='approved' ? `<div class="banner ok"><span class="txt">${doc.autoApproved ? `Report disetujui otomatis (auto approved, 24 jam tanpa tindakan Head NOP)${doc.headSig?` dengan TTD ${esc(empName(doc.headId))}`:''} · ${fmtTs(doc.headSignedAt)}` : `Report disetujui dan ditandatangani ${esc(empName(doc.headId))} · ${fmtTs(doc.headSignedAt)}`}. PDF sudah dikirim ke Head NOP dan pemohon.</span></div>` :
     st==='returned' ? `<div class="banner err"><span class="txt">Not Approved oleh ${esc(last?last.by:'Head NOP')}${doc.note?`: “${esc(doc.note)}”`:''}. Perbaiki realisasi/nomor AOH lalu preview dan kirim ulang.</span></div>` :
     (ATT.sched && !ATT.sched.codes[emp] ? `<div class="banner info"><span class="txt">${esc(empName(emp))} tidak terdaftar di jadwal shift; semua jam realisasi dihitung sebagai lembur.</span></div>` : '');
   ['btnFillAtt','btnSaveAtt'].forEach(id=>$(id).hidden = !ed);
@@ -1717,7 +1720,7 @@ function realisasiPaper(emp, y, m, doc, sched){
       <tr><td><b>TKJK (Total Kelebihan Jam Kerja) = KJK + Lembur</b></td><td style="text-align:right">${num1(t.tkjk)}</td></tr>
     </tbody></table>
     <div class="sig">
-      <div>Menyetujui,<div class="box">${doc.headSig?`<img src="${doc.headSig}" alt="Tanda tangan Head NOP">`:doc.autoApproved?'<span style="color:#2e9d57;font-weight:700;border:1px solid #2e9d57;border-radius:4px;padding:6px 10px">DISETUJUI OTOMATIS<br><small style="font-weight:400">tidak ada tindakan 24 jam</small></span>':'<span class="pending">belum ditandatangani</span>'}</div><b>${esc(doc.headId?empName(doc.headId):(heads()[0]||{}).nama||'Head NOP')}</b><br>Head NOP${doc.headSignedAt?`<br><small>${fmtTs(doc.headSignedAt)}</small>`:''}</div>
+      <div>Menyetujui,<div class="box">${doc.headSig?`<img src="${doc.headSig}" alt="Tanda tangan Head NOP">`:doc.autoApproved?'<span style="color:#2e9d57;font-weight:700;border:1px solid #2e9d57;border-radius:4px;padding:6px 10px">DISETUJUI OTOMATIS<br><small style="font-weight:400">tidak ada tindakan 24 jam</small></span>':'<span class="pending">belum ditandatangani</span>'}</div><b>${esc(doc.headId?empName(doc.headId):(heads()[0]||{}).nama||'Head NOP')}</b><br>Head NOP${doc.headSignedAt?`<br><small>${doc.autoApproved?'Auto approved · ':''}${fmtTs(doc.headSignedAt)}</small>`:''}</div>
       <div>Dibuat Oleh,<div class="box">${doc.reqSig?`<img src="${doc.reqSig}" alt="Tanda tangan pemohon">`:'<span class="pending">belum ditandatangani</span>'}</div><b>${esc(e.nama||'-')}</b><br>${esc(e.jabatan||'')}${doc.reqSignedAt?`<br><small>${fmtTs(doc.reqSignedAt)}</small>`:''}</div>
     </div></div></div>`;
 }
@@ -1915,14 +1918,14 @@ function buildRealisasiPdf(jsPDF, S, o){
   function sigs(y, xl, xr){
     pdf.setFont('helvetica','normal'); pdf.setFontSize(9); pdf.setTextColor(0);
     pdf.text('Menyetujui,', xl, y, {align:'center'}); pdf.text('Dibuat oleh,', xr, y, {align:'center'});
-    if(o.headSig) try{ pdf.addImage(o.headSig, 'PNG', xl-62, y+5, 124, 44, 'sighead'); }catch(e){}
+    if(o.headSig){ try{ pdf.addImage(o.headSig, 'PNG', xl-62, y+5, 124, 44, 'sighead'); }catch(e){} }
     else if(o.autoApproved){ pdf.setDrawColor(46,157,87); pdf.setLineWidth(1); pdf.roundedRect(xl-70, y+10, 140, 34, 4, 4); pdf.setTextColor(46,157,87); pdf.setFont('helvetica','bold'); pdf.setFontSize(8);
       pdf.text('DISETUJUI OTOMATIS', xl, y+24, {align:'center'}); pdf.setFont('helvetica','normal'); pdf.setFontSize(6.5); pdf.text('oleh sistem: tidak ada tindakan 24 jam', xl, y+35, {align:'center'}); pdf.setTextColor(0); pdf.setFontSize(9); pdf.setDrawColor(0); }
     if(o.reqSig) try{ pdf.addImage(o.reqSig, 'PNG', xr-62, y+5, 124, 44, 'sigreq'); }catch(e){}
     pdf.text(headNama, xl, y+62, {align:'center'}); pdf.text(S.emp.nama||'-', xr, y+62, {align:'center'});
     pdf.text('Nik : '+headNik, xl, y+73, {align:'center'}); pdf.text('Nik : '+(S.emp.nik||'-'), xr, y+73, {align:'center'});
     pdf.setFontSize(6.5); pdf.setTextColor(110);
-    if(o.headSignedAt) pdf.text((o.autoApproved ? 'Disetujui otomatis ' : 'Ditandatangani digital ')+ts(o.headSignedAt), xl, y+83, {align:'center'});
+    if(o.headSignedAt) pdf.text((o.autoApproved ? 'Auto approved (24 jam tanpa tindakan) ' : 'Ditandatangani digital ')+ts(o.headSignedAt), xl, y+83, {align:'center'});
     if(o.reqSignedAt) pdf.text('Ditandatangani digital '+ts(o.reqSignedAt), xr, y+83, {align:'center'});
     pdf.setTextColor(0);
   }

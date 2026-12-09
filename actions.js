@@ -123,12 +123,17 @@ function createActions({ secret, appUrl, basePath, getDoc, setDoc, listDocs, onM
   }
   function rlApprove(id, d, actor, ttd) {
     const { y, m } = ymOf(id); const now = Date.now(); const auto = !!actor.auto;
-    Object.assign(d, auto ? { status: 'approved', headSig: null, headSignedAt: now, headId: null, autoApproved: true } : { status: 'approved', headSig: ttd, headSignedAt: now, headId: actor.id, autoApproved: false });
+    let signer = actor;
+    if (auto) { // TTD tersimpan Head NOP tetap dibubuhkan, PDF diberi keterangan kecil "Auto approved"
+      const hs = heads(); const h = hs.find(x => { const t = getDoc('ttd', x.id); return t && t.img; }) || hs[0] || null;
+      const t = h ? getDoc('ttd', h.id) : null; ttd = t && t.img ? t.img : null; signer = h || { id: null, nama: 'Head NOP', nik: '-' };
+    }
+    Object.assign(d, { status: 'approved', headSig: ttd, headSignedAt: now, headId: signer.id, autoApproved: auto });
     d.history = (d.history || []).concat([{ act: auto ? 'Disetujui otomatis (Head NOP tidak merespons 24 jam)' : 'Disetujui & ditandatangani Head NOP (via email)', by: actor.nama, ts: now }]);
     setDoc('realisasi', id, d);
     let attachFile = null;
     if (d.snap && makeRealisasiPdf) {
-      try { attachFile = makeRealisasiPdf(d.snap, auto ? { status: 'approved', autoApproved: true, reqSig: d.reqSig, reqSignedAt: d.reqSignedAt, headSignedAt: now, printedAt: now } : { status: 'approved', reqSig: d.reqSig, reqSignedAt: d.reqSignedAt, headSig: ttd, headSignedAt: now, headNama: actor.nama, headNik: actor.nik, printedAt: now }, `Realisasi ${empName(d.empId)} - ${BULAN[m - 1]} ${y}.pdf`); }
+      try { attachFile = makeRealisasiPdf(d.snap, { status: 'approved', autoApproved: auto, reqSig: d.reqSig, reqSignedAt: d.reqSignedAt, headSig: ttd, headSignedAt: now, headNama: signer.nama, headNik: signer.nik, printedAt: now }, `Realisasi ${empName(d.empId)} - ${BULAN[m - 1]} ${y}.pdf`); }
       catch (e) { console.error('PDF realisasi gagal dibuat:', e.message); }
     }
     const t = (d.snap && d.snap.tot) || {};

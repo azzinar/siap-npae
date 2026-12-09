@@ -151,5 +151,5 @@ Tim NPAE dan Head NOP dapat mengunggah tanda tangan (foto/scan PNG/JPG atau diga
 ## Auto-approve 24 jam
 Server memeriksa tiap menit dan menyetujui otomatis bila tidak ada tindakan selama 24 jam, walau tidak ada yang membuka aplikasi:
 - **Pengajuan cuti/izin/sakit/training/ganti jadwal**: per tahap. Tahap pengganti diteruskan ke Head NOP (24 jam baru), tahap Head NOP langsung disetujui dan Jadwal Final/JKS diperbarui. Bila Jadwal Final sudah berubah, pengajuan ditolak otomatis.
-- **Report realisasi**: 24 jam sejak dikirim pemohon. PDF final diberi cap "DISETUJUI OTOMATIS" di kolom Menyetujui (TTD Head NOP tidak dibubuhkan) dan dikirim ke pemohon & Head NOP.
+- **Report realisasi**: 24 jam sejak dikirim pemohon. TTD tersimpan Head NOP tetap dibubuhkan dengan keterangan kecil "Auto approved" (cap "DISETUJUI OTOMATIS" hanya bila Head NOP belum punya TTD tersimpan) dan dikirim ke pemohon & Head NOP.
 Matikan dengan `AUTO_APPROVE_ENABLED=false` di `.env`.
