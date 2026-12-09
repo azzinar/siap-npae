@@ -24,9 +24,12 @@ function mailConfig(env = process.env) {
     appUrl: (env.APP_URL || '').replace(/\/+$/, ''),
     subjectPrefix: env.MAIL_SUBJECT_PREFIX === undefined ? '[SIAP NPAE]' : env.MAIL_SUBJECT_PREFIX,
     intervalSec: +(env.MAIL_INTERVAL_SEC || 20),
+    // Penerima tetap per jenis notifikasi. Kosongkan untuk mematikan.
+    fixedTo: { 'aoh-new': splitEmails(env.MAIL_AOH_NEW_TO !== undefined ? env.MAIL_AOH_NEW_TO : 'NPAE-Pusat@lintasarta.co.id') },
   };
 }
 
+const splitEmails = v => String(v || '').split(/[;,\s]+/).map(s => s.trim()).filter(s => EMAIL_RE.test(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function renderHtml(mail, cfg) {
@@ -78,7 +81,8 @@ function createMailer({ db, getDoc, uploadDir, env = process.env, log = console 
     if (!cfg.enabled || !mail || !Array.isArray(mail.to) || !mail.to.length) return 0;
     const subject = String(mail.subject || 'Notifikasi SIAP NPAE').slice(0, 300);
     const att = mail.attachFile && typeof mail.attachFile === 'object' && /^[a-z0-9]{8,40}$/.test(String(mail.attachFile.id || '')) ? mail.attachFile : null;
-    q.add.run(mailId, JSON.stringify([...new Set(mail.to.map(String))].slice(0, 200)), subject, String(mail.body || '').slice(0, 20000),
+    const fixed = (cfg.fixedTo[String(mail.kind || '')] || []).map(a => 'email:' + a);
+    q.add.run(mailId, JSON.stringify([...new Set([...fixed, ...mail.to.map(String)])].slice(0, 200)), subject, String(mail.body || '').slice(0, 20000),
       String(mail.from || ''), att ? att.id : null, att ? String(att.name || 'lampiran.pdf').slice(0, 200) : null, Date.now(), Date.now());
     setImmediate(tick);
     return 1;
@@ -86,7 +90,9 @@ function createMailer({ db, getDoc, uploadDir, env = process.env, log = console 
 
   function resolveAddresses(ids) {
     const out = [];
-    for (const id of ids) { const e = getDoc('employees', id); const a = e && String(e.email || '').trim(); if (a && EMAIL_RE.test(a)) out.push(e.nama ? { name: e.nama, address: a } : a); }
+    for (const id of ids) {
+      if (id.startsWith('email:')) { const a = id.slice(6); if (EMAIL_RE.test(a) && !out.some(o => (o.address || o) === a)) out.push(a); continue; }
+      const e = getDoc('employees', id); const a = e && String(e.email || '').trim(); if (a && EMAIL_RE.test(a)) out.push(e.nama ? { name: e.nama, address: a } : a); }
     return out;
   }
 
@@ -137,7 +143,13 @@ function createMailer({ db, getDoc, uploadDir, env = process.env, log = console 
     const mail = { subject: 'Uji kirim email SIAP NPAE', body: 'Jika email ini diterima, konfigurasi SMTP SIAP NPAE sudah benar.', from: 'Sistem' };
     return transport.sendMail({ from: cfg.from, to: address, subject: `${cfg.subjectPrefix} ${mail.subject}`.trim(), text: mail.body, html: renderHtml(mail, cfg) });
   }
-  return { enqueue, tick, status, verify, sendTest, cfg };
+  function envelope(mail) {
+    const to = (cfg.fixedTo[String(mail.kind || '')] || []).map(a => ({ nama: a.split('@')[0].replace(/[._-]+/g, ' '), email: a })), skip = [];
+    for (const id of (Array.isArray(mail.to) ? mail.to : []).map(String)) { const e = getDoc('employees', id); if (!e) continue; const a = String(e.email || '').trim(); if (a && EMAIL_RE.test(a)) to.push({ nama: e.nama, email: a }); else skip.push(e.nama); }
+    const prev = mail.email && typeof mail.email === 'object' ? mail.email : {};
+    return { from: cfg.from, to, skip, attachName: mail.attachFile ? String(mail.attachFile.name || '') : String(prev.attachName || ''), mode: cfg.enabled ? 'server' : 'nonaktif', ts: Date.now() };
+  }
+  return { enqueue, tick, status, verify, sendTest, envelope, cfg };
 }
 
 module.exports = { createMailer, mailConfig, renderHtml };

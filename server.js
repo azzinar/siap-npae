@@ -423,6 +423,7 @@ function write(op) {
       const next = op === 'update' ? { ...(existing || {}), ...allowed } : allowed;
       const size = Buffer.byteLength(JSON.stringify(next));
       if (size > 512 * 1024) return res.status(413).json({ error: 'Dokumen terlalu besar' });
+      if (coll === 'mail' && op === 'set' && !existing) next.email = mailer.envelope(next); // amplop email dihitung di server (requester tidak melihat email karyawan)
       setDoc(coll, id, next);
       if (coll === 'mail' && op === 'set' && !existing) { try { mailer.enqueue(id, next); } catch (e) { console.error('Antrean email gagal:', e.message); } }
       res.json({ ok: true });

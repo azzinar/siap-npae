@@ -113,7 +113,7 @@ Setiap notifikasi yang masuk Inbox aplikasi juga dikirim ke email penerima (kolo
 | Cuti disetujui / ditolak (termasuk otomatis 24 jam) | Pemohon & pengganti | – |
 | Realisasi dikirim | Head NOP | – |
 | Realisasi disetujui | Karyawan & Head NOP | PDF realisasi bertanda tangan |
-| AOH baru | Tim NPAE & Head NOP | – |
+| AOH baru | Tim NPAE, Head NOP & **NPAE-Pusat@lintasarta.co.id** (atur di `MAIL_AOH_NEW_TO`) | – |
 | PJ AOH ditetapkan / AOH dihapus | PJ | – |
 | Status AOH berubah | Head NOP | – |
 
