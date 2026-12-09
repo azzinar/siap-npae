@@ -14,6 +14,7 @@ const Database = require('better-sqlite3');
 const { Client } = require('ldapts');
 const { createMailer } = require('./mailer');
 const { createActions } = require('./actions');
+const { realisasiPdf } = require('./pdf-realisasi');
 
 /* ---------------- Konfigurasi (.env) ---------------- */
 loadDotEnv(path.join(__dirname, '.env'));
@@ -193,7 +194,7 @@ function linkEmployee(profile) {
 }
 
 /* ---------------- Aturan akses ---------------- */
-const COLLS = new Set(['employees', 'schedules', 'requests', 'mail', 'activity', 'realisasi', 'absen', 'aoh', 'config']);
+const COLLS = new Set(['employees', 'schedules', 'requests', 'mail', 'activity', 'realisasi', 'absen', 'aoh', 'config', 'ttd']);
 const STAFF = s => s.role === 'NPAE' || s.role === 'Head NOP';
 function canRead(s, coll, doc) {
   if (STAFF(s)) return true;
@@ -218,6 +219,16 @@ function guardWrite(s, coll, id, incoming, existing, op) {
       delete incoming.pinHash;
     }
     return incoming;
+  }
+  if (coll === 'ttd') { // tanda tangan tersimpan: pemilik sendiri atau Head NOP
+    if (!STAFF(s)) deny();
+    if (s.role !== 'Head NOP' && id !== s.empId) deny('TTD hanya bisa diubah oleh pemiliknya atau Head NOP');
+    const owner = getDoc('employees', id);
+    if (!owner || (owner.role !== 'NPAE' && owner.role !== 'Head NOP')) deny('TTD hanya untuk tim NPAE dan Head NOP');
+    if (op === 'delete') return null;
+    const img = String((incoming && incoming.img) || '');
+    if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > 300000) deny('Format TTD tidak valid (PNG/JPG, maks. ±200 KB)');
+    return { img, updatedAt: Date.now(), by: s.empId };
   }
   if (STAFF(s)) return incoming;
   // Requester
@@ -269,13 +280,22 @@ if (CFG.basePath) app.use((req, res, next) => {
 });
 /* Upload bukti pekerjaan AOH (foto/PDF, maks. 10 MB): disimpan di folder uploads di samping database. */
 const UPLOAD_DIR = path.join(path.dirname(CFG.dbFile), 'uploads');
+const INDEX = path.join(__dirname, 'public', 'index.html');
 /* Email notifikasi: setiap dokumen baru di koleksi "mail" juga dikirim lewat SMTP (lihat mailer.js). */
 /* Setujui/Tolak pengajuan cuti langsung dari email (lihat actions.js). */
 const actions = createActions({ secret: CFG.secret, appUrl: process.env.APP_URL || '', basePath: CFG.basePath, getDoc, setDoc, listDocs,
   validHours: +(process.env.MAIL_ACTION_HOURS || 72),
+  // PDF final realisasi saat Head NOP menyetujui lewat email: dibuat di server dari snapshot report, disimpan sebagai lampiran.
+  makeRealisasiPdf: (snap, opt, fileName) => ({ id: saveUpload(realisasiPdf(snap, opt, INDEX), fileName, 'application/pdf', 'system'), name: fileName }),
   onMail: (id, doc) => { doc.email = mailer.envelope(doc); setDoc('mail', id, doc); try { mailer.enqueue(id, doc); } catch (e) { console.error('Antrean email gagal:', e.message); } } });
 const mailer = createMailer({ db, getDoc, uploadDir: UPLOAD_DIR, actionLinks: (a, empId) => actions.actionLinks(a, empId) });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+function saveUpload(buf, name, type, by) {
+  const id = crypto.randomBytes(12).toString('hex');
+  fs.writeFileSync(path.join(UPLOAD_DIR, id), buf);
+  fs.writeFileSync(path.join(UPLOAD_DIR, id + '.json'), JSON.stringify({ name: String(name).slice(0, 200), type, size: buf.length, by, ts: Date.now() }));
+  return id;
+}
 const okType = t => /^image\/(png|jpe?g|gif|webp|heic|heif|bmp)$/.test(t) || t === 'application/pdf';
 const safeId = id => /^[a-z0-9]{8,40}$/.test(id);
 app.post('/api/upload', express.json({ limit: '15mb' }), auth, (req, res) => {
@@ -284,9 +304,7 @@ app.post('/api/upload', express.json({ limit: '15mb' }), auth, (req, res) => {
   if (!okType(String(type || ''))) return res.status(400).json({ error: 'Hanya foto/gambar atau PDF.' });
   const buf = Buffer.from(String(data || ''), 'base64');
   if (!buf.length || buf.length > 10 * 1024 * 1024) return res.status(400).json({ error: 'Ukuran file 1 byte sampai 10 MB.' });
-  const id = crypto.randomBytes(12).toString('hex');
-  fs.writeFileSync(path.join(UPLOAD_DIR, id), buf);
-  fs.writeFileSync(path.join(UPLOAD_DIR, id + '.json'), JSON.stringify({ name: String(name || 'bukti').slice(0, 200), type, size: buf.length, by: req.sess.empId, ts: Date.now() }));
+  const id = saveUpload(buf, name || 'bukti', type, req.sess.empId);
   res.json({ id, size: buf.length });
 });
 app.use(express.json({ limit: '2mb' }));
@@ -440,7 +458,6 @@ app.patch('/api/doc/:coll/:id', auth, write('update'));
 app.delete('/api/doc/:coll/:id', auth, write('delete'));
 
 /* Halaman: index.html disajikan dengan penanda mode backend */
-const INDEX = path.join(__dirname, 'public', 'index.html');
 function page(req, res) {
   // Pustaka PDF disajikan dari server sendiri (tidak butuh akses internet) dan Google Fonts diganti font sistem bila offline.
   const html = fs.readFileSync(INDEX, 'utf8')

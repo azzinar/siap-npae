@@ -111,8 +111,8 @@ Setiap notifikasi yang masuk Inbox aplikasi juga dikirim ke email penerima (kolo
 | Jadwal final / diperbarui | Seluruh tim NPAE & Head NOP | PDF jadwal final |
 | Cuti / tukar jadwal diajukan | Pengganti, lalu Head NOP | – |
 | Cuti disetujui / ditolak (termasuk otomatis 24 jam) | Pemohon & pengganti | – |
-| Realisasi dikirim | Head NOP | – |
-| Realisasi disetujui | Karyawan & Head NOP | PDF realisasi bertanda tangan |
+| Realisasi dikirim (ditandatangani pemohon) | Head NOP (dengan tombol Setujui/Tolak) & pemohon | PDF realisasi 2 halaman |
+| Realisasi disetujui / Not Approved | Karyawan & Head NOP | PDF realisasi final bertanda tangan |
 | AOH baru | Tim NPAE, Head NOP & **NPAE-Pusat@lintasarta.co.id** (atur di `MAIL_AOH_NEW_TO`) | – |
 | PJ AOH ditetapkan / AOH dihapus | PJ | – |
 | Status AOH berubah | Head NOP | – |
@@ -127,7 +127,7 @@ Setiap notifikasi yang masuk Inbox aplikasi juga dikirim ke email penerima (kolo
 - Email dimasukkan ke antrean (tabel `mail_outbox` di database) lalu dikirim di belakang layar, jadi aplikasi tidak melambat bila SMTP lambat.
 - Bila SMTP gagal, pengiriman dicoba ulang otomatis hingga 8 kali (jeda 1 menit sampai 6 jam). Penolakan permanen (kode 55x) tidak diulang.
 - Penerima yang belum punya email dilewati; notifikasinya tetap ada di Inbox.
-- PDF lampiran dibuat oleh browser pengirim lalu disimpan di folder `uploads` di samping database.
+- PDF lampiran dibuat oleh browser pengirim lalu disimpan di folder `uploads` di samping database. Khusus realisasi yang disetujui lewat email, PDF final dibuat oleh server (`pdf-realisasi.js`) memakai kode tata letak yang sama dari `public/index.html`.
 - Status: `GET /healthz` menampilkan `mail: true/false`; detail antrean ada di menu Data Karyawan (Head NOP).
 
 ## Setujui / Tolak langsung dari email
@@ -138,3 +138,12 @@ Email approval pengajuan Cuti, Training, Sakit, Izin, dan Ganti Jadwal berisi to
 - Saat disetujui Head NOP, Jadwal Final dan JKS diperbarui otomatis, dan pemohon, pengganti, serta tim menerima email pemberitahuan. Tautan yang sudah dipakai, kedaluwarsa, atau diubah akan ditolak.
 - Halaman konfirmasi bisa dibuka tanpa login, jadi `APP_URL` harus berupa alamat yang bisa dijangkau penerima (mis. dari jaringan kantor/VPN).
 
+
+### Realisasi bulanan
+- Email `[Approval Realisasi]` ke Head NOP berisi PDF realisasi (2 halaman) dan tombol **✔ Setujui** / **✖ Tolak**.
+- **Setujui** membubuhkan **TTD tersimpan** Head NOP (diunggah di menu Data Karyawan, kolom TTD). Bila Head NOP belum punya TTD tersimpan, halaman konfirmasi meminta mengunggah dulu atau menyetujui lewat aplikasi.
+- **Tolak** (Not Approved) wajib diberi catatan; report kembali ke pemohon untuk diperbaiki.
+- Tautan hanya berlaku untuk pengiriman report itu: bila pemohon mengirim ulang, tautan di email lama otomatis tidak berlaku.
+
+## TTD tersimpan
+Tim NPAE dan Head NOP dapat mengunggah tanda tangan (foto/scan PNG/JPG atau digambar langsung) di menu **Data Karyawan → kolom TTD**. Latar gambar dibersihkan otomatis. Tim NPAE hanya bisa mengubah TTD miliknya sendiri; Head NOP bisa mengubah semua. TTD disimpan di koleksi `ttd` database dan tidak bisa dibaca akun requester.
